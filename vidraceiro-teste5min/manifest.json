@@ -1,0 +1,27 @@
+{
+  "background_color": "#1d1d1f",
+  "description": "Versão de teste de 5 minutos do Vidraceiro, só para ver o bloqueio.",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "any",
+      "src": "icons/icon.svg",
+      "type": "image/svg+xml"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "any",
+      "src": "icons/icon-maskable.svg",
+      "type": "image/svg+xml"
+    }
+  ],
+  "lang": "pt-BR",
+  "name": "Vidraceiro — Teste de 5 minutos",
+  "orientation": "portrait",
+  "scope": "./",
+  "short_name": "Vidraceiro 5min",
+  "start_url": "./index.html",
+  "theme_color": "#1d1d1f",
+  "id": "./index.html"
+}
