@@ -276,6 +276,7 @@
               <label class="x-field"><span>Prazo de entrega (dias)</span><input type="text" inputmode="numeric" data-o="prazo" /></label>
               <label class="x-field"><span>Garantia (dias)</span><input type="text" inputmode="numeric" data-o="garantia" /></label>
             </div>
+            <p class="x-note">Deslocamento/frete + Outros custos aparecem na nota do cliente como “Custos e encargos”, pelo valor digitado aqui. Impostos, comissão e margem não são mostrados ao cliente.</p>
             <div class="x-field"><span>Forma de pagamento</span>
               <div class="x-seg" id="pagamento">
                 <button type="button" data-p="">À vista / parcelado</button>
@@ -364,7 +365,7 @@
         <section class="x-panel" id="tab-cliente" role="tabpanel" hidden>
           <div class="head x-noprint">
             <h2>Orçamento do cliente</h2>
-            <p class="head__sub">Sem custos nem margens. Pronto para enviar ou imprimir.</p>
+            <p class="head__sub">Custos e encargos de forma genérica, sem margem. Pronto para enviar ou imprimir.</p>
           </div>
           <div class="x-doc" id="clientDoc"></div>
           <div class="links x-noprint">
@@ -497,7 +498,7 @@
       <div class="x-modal__box" role="dialog" aria-modal="true" aria-labelledby="listTitle">
         <div class="x-noprint">
           <h2 id="listTitle">Lista para o cliente</h2>
-          <p class="fineprint">Só os preços finais de cada peça. Sem custos, margem ou impostos.</p>
+          <p class="fineprint">Preços finais das peças e, quando houver, custos e encargos de forma genérica. Sem margem ou impostos detalhados.</p>
         </div>
         <div class="x-block" id="listBody"></div>
         <div class="links x-noprint">
@@ -918,13 +919,27 @@
           R.entradaPct = Math.min(100, Math.max(0, o.entradaPct == null || String(o.entradaPct).trim() === "" ? 50 : n0(o.entradaPct)));
           R.entrada = Math.round(R.preco * R.entradaPct) / 100;
           R.restante = Math.round((R.preco - R.entrada) * 100) / 100;
+          // Custos manuais em R$ (deslocamento/frete + outros custos) que o
+          // vidraceiro digitou: aparecem para o cliente final como linha
+          // generica "Custos e encargos", pelo valor digitado. Esse valor ja
+          // compoe o preco final (entra no custo antes de impostos/margem),
+          // entao ele e descontado do que e distribuido entre pecas e
+          // materiais: a soma das linhas fecha com o total, sem somar de
+          // novo e sem mudar o preco. Impostos, comissao e margem/lucro nao
+          // entram na linha nem sao expostos; seguem embutidos nas pecas.
+          // Sem pecas/materiais, a linha fecha o total sozinha.
+          R.custosManual = Math.round((desloc + outros) * 100) / 100;
+          R.custosCliente = soma > 0
+            ? Math.min(R.custosManual, Math.max(0, R.preco))
+            : (R.custosManual > 0 ? Math.max(0, R.preco) : 0);
+          var distribuir = Math.max(0, Math.round((R.preco - R.custosCliente) * 100) / 100);
           var lines = items.map(function (r) { return r.ok ? r.sub : 0; }).concat(mats.map(function (m) { return m.sub; }));
           var acc = 0, lastLine = -1;
           lines.forEach(function (v, k) { if (v > 0) lastLine = k; });
           var linePrice = lines.map(function (v, k) {
             if (!(v > 0) || soma <= 0) return 0;
-            if (k === lastLine) return Math.round((R.preco - acc) * 100) / 100;
-            var x = Math.round(R.preco * v / soma * 100) / 100; acc += x; return x;
+            if (k === lastLine) return Math.round((distribuir - acc) * 100) / 100;
+            var x = Math.round(distribuir * v / soma * 100) / 100; acc += x; return x;
           });
           R.itemPrice = linePrice.slice(0, items.length);
           R.matPrice = linePrice.slice(items.length);
@@ -1993,7 +2008,7 @@
           R.mats.forEach(function (m, i) {
             dl.appendChild(row(m.nome, dec(m.qty, m.qty % 1 ? 2 : 0) + " " + m.un, brl(R.matPrice[i])));
           });
-          if (R.desloc + R.outros > 0) dl.appendChild(row("Deslocamento e outros custos incluídos nos itens", null, ""));
+          if (R.custosCliente > 0) dl.appendChild(row("Custos e encargos", null, brl(R.custosCliente)));
           dl.appendChild(row("Total", null, brl(R.preco), true));
           box.appendChild(h("div", { class: "breakdown" }, [dl]));
           var figs = h("div", { class: "x-figs" });
@@ -2025,6 +2040,7 @@
             L.push((i + 1) + ") " + d.name + " – " + d.line + " – " + brl(R.itemPrice[i]));
           });
           R.mats.forEach(function (m, i) { L.push(m.nome + " – " + dec(m.qty, m.qty % 1 ? 2 : 0) + " " + m.un + " – " + brl(R.matPrice[i])); });
+          if (R.custosCliente > 0) L.push("Custos e encargos – " + brl(R.custosCliente));
           L.push("");
           L.push("*Total: " + brl(R.preco) + "*");
           payText().forEach(function (t) { L.push(t); });
@@ -2073,6 +2089,7 @@
             var fator = r.preco > 0 ? total / r.preco : 1, lines = [], n = 0;
             Q.itens.forEach(function (it, i) { if (r.items[i].ok) lines.push({ n: ++n, desc: listDesc(it), price: brl(Math.round(r.itemPrice[i] * fator * 100) / 100) }); });
             r.mats.forEach(function (m, i) { lines.push({ n: ++n, desc: m.nome + " — " + dec(m.qty, m.qty % 1 ? 2 : 0) + " " + m.un, price: brl(Math.round(r.matPrice[i] * fator * 100) / 100) }); });
+            if (r.custosCliente > 0) lines.push({ n: ++n, desc: "Custos e encargos", price: brl(Math.round(r.custosCliente * fator * 100) / 100) });
             out = { lines: lines, total: brl(total), shop: c.nome || "Vidraçaria", client: Q.cliente.nome || "", fone: Q.cliente.fone || "",
               date: fmtDate(Q.data), prazo: diasTxt(Q.order.prazo), garantia: diasTxt(Q.order.garantia) };
           } finally { Q = keep; }
