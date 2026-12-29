@@ -189,7 +189,7 @@
       <p class="x-note x-noprint" style="background:#fff7e0;border:1px dashed #b58900;border-radius:12px;padding:8px 12px;margin:8px 0 0"><strong>Teste de 24 horas:</strong> versão só para conhecer o app. Orçamentos feitos aqui não passam para o aplicativo definitivo.</p>
       <header class="x-top">
         <div>
-          <p id="shopLine">Rio Branco – AC</p>
+          <p id="shopLine" title="Toque para colocar o nome e a cidade da sua vidraçaria">Minha Vidraçaria · Sua cidade — toque para colocar</p>
         </div>
         <p id="syncNote">Carregando…</p>
       </header>
@@ -654,7 +654,7 @@
             M("espuma-expansiva", "Vedação e fixação", "Espuma expansiva", "un")
           ],
           cfg: {
-            nome: "Minha Vidraçaria", fone: "", cnpj: "", cidade: "Rio Branco – AC",
+            nome: "Minha Vidraçaria", fone: "", cnpj: "", cidade: "",
             impostos: 6, comissao: 0, margem: 30, perdaComum: 10, perdaTemp: 0, arred: 5, areaMin: 0.25, transpasse: 5,
             arredPreco: false
           }
@@ -1838,7 +1838,7 @@
           [].forEach.call($("metodo").querySelectorAll("button"), function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-m") === Q.order.metodo)); });
           [].forEach.call($("pagamento").querySelectorAll("button"), function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-p") === R.pagamento)); });
           $("entradaField").hidden = R.pagamento !== "entrada";
-          $("shopLine").textContent = [prices.cfg.nome, prices.cfg.cidade].filter(Boolean).join(" · ");
+          $("shopLine").textContent = [prices.cfg.nome, String(prices.cfg.cidade || "").trim() || "Sua cidade — toque para colocar"].filter(Boolean).join(" · ");
           renderClient();
           var wa = waHref();
           $("waLink").href = wa; $("waLink2").href = wa;
@@ -1896,7 +1896,7 @@
           var c = prices.cfg, box = $("clientDoc"); clear(box);
           var top = h("div", { class: "x-doc__top" }, [
             h("div", null, [h("h2", null, [c.nome || "Vidraçaria"]),
-              h("p", null, [[c.fone ? "WhatsApp " + c.fone : "", c.cnpj ? "CNPJ " + c.cnpj : "", c.cidade].filter(Boolean).join(" · ")])]),
+              h("p", null, [[c.fone ? "WhatsApp " + c.fone : "", c.cnpj ? "CNPJ " + c.cnpj : "", String(c.cidade || "").trim()].filter(Boolean).join(" · ")])]),
             h("div", null, [Q.exemplo ? h("p", null, [h("span", { class: "chip chip--solid" }, ["EXEMPLO"])]) : null,
               h("p", null, ["Orçamento nº " + Q.id.slice(-5).toUpperCase()]), h("p", null, ["Data " + fmtDate(Q.data)])])
           ]);
@@ -2158,7 +2158,7 @@
         function sampleQuote() {
           var q = newQuote();
           q.exemplo = true;
-          q.cliente = { nome: "Maria Souza (exemplo)", fone: "(68) 99999-0000", end: "Rua das Flores, 120 – Rio Branco/AC", obs: "" };
+          q.cliente = { nome: "Maria Souza (exemplo)", fone: "(68) 99999-0000", end: "Rua das Flores, 120", obs: "" };
           function I(pid, o) { var it = newItem(findPiece(pid) ? pid : prices.pieces[0].id); return Object.assign(it, o); }
           q.itens = [
             I("jc2", { glass: "temperado", thick: "8 mm", cor: "verde", w: "150", h: "120", qty: "1" }),
@@ -2202,6 +2202,14 @@
           window.scrollTo({ top: 0 });
         }
         [].forEach.call(doc.querySelectorAll("[data-tab]"), function (b) { b.addEventListener("click", function () { showTab(b.getAttribute("data-tab")); }); });
+        // Cabecalho: tocar leva a Precos > Configuracoes, onde ele mesmo
+        // coloca/muda o nome da cidade (sem cidade presumida nem GPS).
+        $("shopLine").style.cursor = "pointer";
+        $("shopLine").addEventListener("click", function () {
+          showTab("precos");
+          var inp = $("cfgCidade");
+          if (inp) { inp.scrollIntoView({ block: "center" }); inp.focus(); }
+        });
 
         // ---------- saved quotes ----------
         var MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -2518,7 +2526,12 @@
         }
         function renderPrices() {
           var c = prices.cfg, box = $("pCfg"); clear(box);
-          [["nome", "Nome da vidraçaria"], ["fone", "Telefone / WhatsApp"], ["cnpj", "CNPJ (opcional)"], ["cidade", "Cidade"]].forEach(function (f) { box.appendChild(pTxt(c, f[0], f[1])); });
+          [["nome", "Nome da vidraçaria"], ["fone", "Telefone / WhatsApp"], ["cnpj", "CNPJ (opcional)"]].forEach(function (f) { box.appendChild(pTxt(c, f[0], f[1])); });
+          var cidadeField = pTxt(c, "cidade", "Cidade (onde você trabalha)");
+          var cidadeInput = cidadeField.querySelector("input");
+          cidadeInput.id = "cfgCidade";
+          cidadeInput.placeholder = "Ex.: sua cidade – UF";
+          box.appendChild(cidadeField);
           [["impostos", "Impostos % (padrão)"], ["comissao", "Comissão/cartão % (padrão)"], ["margem", "Margem de lucro % (padrão)"],
             ["perdaComum", "Perda % comum/laminado"], ["perdaTemp", "Perda % temperado"], ["areaMin", "Área mínima por folha (m²)"],
             ["transpasse", "Transpasse por junção (cm)"]].forEach(function (f) { box.appendChild(pNum(c, f[0], f[1])); });
