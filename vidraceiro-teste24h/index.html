@@ -83,6 +83,11 @@
       .x-msg { font: var(--type-small); color: var(--text-secondary); min-height: 18px; }
       .x-msg.is-bad { color: var(--text-primary); font-weight: var(--weight-medium); padding-left: 10px; border-left: 3px solid var(--fill-system-red); }
       button.btn { cursor: pointer; }
+      /* Botoes de acao bem visiveis nos temas claro e escuro: azul para
+         salvar/confirmar/acao, vermelho com letras brancas para excluir. */
+      .btn { background: #0a64d8; color: #fff; border: 1px solid #0a64d8; font-weight: 600; }
+      .btn:hover { box-shadow: inset 0 0 0 100px rgba(255, 255, 255, 0.16); }
+      .btn.btn-del { background: #cf222e; color: #fff; border-color: light-dark(#cf222e, #ff8585); }
       button.btn:disabled { opacity: 0.5; cursor: default; }
       .x-final { display: grid; gap: 4px; padding: 20px 22px; border-radius: var(--r-l); background: var(--fill-primary); color: var(--text-primary-on); }
       .x-final__label { font: var(--type-label); color: var(--text-secondary-on); }
@@ -108,7 +113,7 @@
       .x-restore { justify-self: start; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--text-primary); font: var(--type-small); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
       .x-restore[hidden] { display: none; }
       .x-hint { font: var(--type-caption); color: var(--text-secondary); }
-      .x-x { width: var(--tap); height: var(--tap); border: 1px solid var(--stroke-primary); border-radius: var(--r-s); background: var(--fill-primary-on); color: var(--text-primary); font: var(--type-body); cursor: pointer; }
+      .x-x { width: var(--tap); height: var(--tap); border: 1px solid light-dark(#cf222e, #ff8585); border-radius: var(--r-s); background: #cf222e; color: #fff; font: var(--type-body); font-weight: 700; cursor: pointer; }
       .x-dock {
         position: sticky; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); z-index: 15;
         display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 6px 6px 20px;
@@ -157,7 +162,7 @@
       .x-figs figure { margin: 0; display: grid; gap: 6px; break-inside: avoid; }
       .x-figs figcaption { font: var(--type-small); color: var(--text-secondary); }
       .x-cta { display: flex; }
-      .x-cta .btn { min-height: 52px; padding: 0 22px; font: var(--type-label); background: var(--fill-primary); color: var(--text-primary-on); border-color: var(--fill-primary); }
+      .x-cta .btn { min-height: 52px; padding: 0 22px; font: var(--type-label); background: #0a64d8; color: #fff; border-color: #0a64d8; }
       .x-modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.45); }
       .x-modal__box {
         width: min(600px, 100%); max-height: calc(100dvh - 32px); overflow: auto; display: grid; gap: 16px;
@@ -228,7 +233,7 @@
           </div>
           <div class="links x-noprint" id="exBar" hidden>
             <span class="chip chip--solid">EXEMPLO</span>
-            <button type="button" class="btn" id="discardEx">Descartar exemplo</button>
+            <button type="button" class="btn btn-del" id="discardEx">Descartar exemplo</button>
           </div>
           <div class="x-confirm x-noprint" id="exConfirm" hidden></div>
           <div class="links x-noprint"><button type="button" class="btn" id="loadEx">Carregar orçamento de exemplo</button></div>
@@ -320,8 +325,8 @@
               <button type="button" class="btn" id="seeClient">Ver orçamento do cliente</button>
               <a class="btn" id="waLink" href="https://wa.me/" target="_blank" rel="noopener">Compartilhar no WhatsApp</a>
               <button type="button" class="btn" id="printBtn">Imprimir / PDF</button>
-              <button type="button" class="btn" id="newQuote">Limpar / Novo orçamento</button>
-              <button type="button" class="btn x-save" id="delQuote" hidden>Excluir orçamento</button>
+              <button type="button" class="btn btn-del" id="newQuote">Limpar / Novo orçamento</button>
+              <button type="button" class="btn x-save btn-del" id="delQuote" hidden>Excluir orçamento</button>
             </div>
             <p class="x-signin">Salvar orçamentos está desativado nesta visita. Os cálculos funcionam normalmente.</p>
             <div class="x-confirm" id="newConfirm" hidden></div>
@@ -389,7 +394,7 @@
           </aside>
           <div class="links">
             <button type="button" class="btn x-save" id="savePrices">Salvar tabela</button>
-            <button type="button" class="btn x-save" id="resetPrices">Restaurar valores padrão</button>
+            <button type="button" class="btn x-save btn-del" id="resetPrices">Restaurar valores padrão</button>
           </div>
           <p class="x-signin">Salvar a tabela de preços está desativado nesta visita. As mudanças valem só nesta visita.</p>
           <p class="x-note x-localnote" hidden></p>
@@ -962,7 +967,7 @@
           if (!g) glassOpts.unshift([it.glass, "(escolha)"]);
           var head = h("div", { class: "x-card__head" }, [
             h("h3", null, ["Peça " + (idx + 1)]),
-            Q.itens.length > 1 ? h("button", { type: "button", class: "btn", onclick: function () { Q.itens = Q.itens.filter(function (x) { return x !== it; }); renderItems(); update(); } }, ["Remover"]) : null
+            Q.itens.length > 1 ? h("button", { type: "button", class: "btn btn-del", onclick: function () { Q.itens = Q.itens.filter(function (x) { return x !== it; }); renderItems(); update(); } }, ["Remover"]) : null
           ]);
           function hasPm2() { return it.pm2 != null && String(it.pm2).trim() !== ""; }
           function tabRow() { return g ? findThick(g, it.thick) : null; }
@@ -1771,7 +1776,7 @@
               attach(false, foto ? "Trocar foto da galeria" : "Anexar foto do desenho"),
               attach(true, "Tirar foto agora"),
               h("button", { type: "button", class: "btn", onclick: function () { (it.sketch || []).pop(); st.msg = ""; drawSketch(it); update(); say(msg, "Último traço desfeito."); } }, ["Desfazer traço"]),
-              h("button", { type: "button", class: "btn", onclick: function () { it.sketch = []; st.msg = ""; drawSketch(it); update(); say(msg, "Traço apagado."); } }, ["Limpar traço"]),
+              h("button", { type: "button", class: "btn btn-del", onclick: function () { it.sketch = []; st.msg = ""; drawSketch(it); update(); say(msg, "Traço apagado."); } }, ["Limpar traço"]),
               h("button", { type: "button", class: "btn", onclick: function () { moldar(it); } }, ["Moldar"])
             ]),
             foto ? h("div", { class: "x-sk__photo" }, [
@@ -1779,7 +1784,7 @@
               h("p", { class: "x-note" }, ["Foto anexada à peça (cerca de " + (foto.kb || Math.round(foto.data.length * 0.75 / 1024)) + " KB, já reduzida). Fica salva neste aparelho junto do orçamento e entra no backup — muitas fotos deixam o backup maior."]),
               h("div", { class: "links" }, [
                 h("button", { type: "button", class: "btn", onclick: function () { sharePhoto(it, msg); } }, ["Compartilhar foto"]),
-                h("button", { type: "button", class: "btn", onclick: function () { delete it.fotoDesenho; st.msg = "Foto removida desta peça."; redrawCard(it); update(); } }, ["Remover foto"])
+                h("button", { type: "button", class: "btn btn-del", onclick: function () { delete it.fotoDesenho; st.msg = "Foto removida desta peça."; redrawCard(it); update(); } }, ["Remover foto"])
               ])
             ]) : null,
             h("div", { class: "x-field" }, [h("span", null, ["Formato" + (sh && sh.auto ? " · detectado: " + SHN[sh.auto] : "")]),
@@ -2232,7 +2237,7 @@
         function askConfirm(slot, text, yes) {
           clear(slot); slot.hidden = false;
           slot.appendChild(h("span", null, [text]));
-          slot.appendChild(h("button", { type: "button", class: "btn", onclick: function () { slot.hidden = true; yes(); } }, ["Sim"]));
+          slot.appendChild(h("button", { type: "button", class: "btn btn-del", onclick: function () { slot.hidden = true; yes(); } }, ["Sim"]));
           slot.appendChild(h("button", { type: "button", class: "btn", onclick: function () { slot.hidden = true; } }, ["Cancelar"]));
         }
         function blank() {
@@ -2342,7 +2347,7 @@
               h("select", { class: "x-save", "aria-label": "Status", value: q.status || "aberto", onchange: function (e) {
                 api("set_status", { id: q.id, status: e.target.value }, e.target, "Status atualizado.", $("listMsg"));
               } }, Object.keys(STATUS).map(function (k) { return h("option", { value: k }, [STATUS[k]]); })),
-              h("button", { type: "button", class: "btn x-save", onclick: function () {
+              h("button", { type: "button", class: "btn x-save btn-del", onclick: function () {
                 askConfirm(conf, "Excluir o orçamento de " + (cl.nome || "sem nome") + "? Isso não pode ser desfeito.", function () {
                   api("delete_quote", { id: q.id }, null, "Orçamento excluído.", $("listMsg")).then(function (ok) {
                     if (ok && Q.id === q.id) { blank(); showTab("salvos"); }
@@ -2526,7 +2531,7 @@
           say(bkMsg, "Backup válido: " + plural(b.quotes.length) + (b.prices ? " e tabela de preços" : "") + ".");
           clear(slot); slot.hidden = false;
           slot.appendChild(h("span", null, ["Substituir tudo ou juntar com os atuais?"]));
-          var bR = h("button", { type: "button", class: "btn", onclick: function () { slot.hidden = true; go("replace"); } }, ["Substituir tudo"]);
+          var bR = h("button", { type: "button", class: "btn btn-del", onclick: function () { slot.hidden = true; go("replace"); } }, ["Substituir tudo"]);
           var bM = h("button", { type: "button", class: "btn", onclick: function () { slot.hidden = true; go("merge"); } }, ["Juntar com os atuais"]);
           slot.appendChild(bR); slot.appendChild(bM);
           slot.appendChild(h("button", { type: "button", class: "btn", onclick: function () { slot.hidden = true; say(bkMsg, "Importação cancelada."); } }, ["Cancelar"]));
@@ -2640,7 +2645,7 @@
             h("div", { class: "links" }, [
               h("label", { class: "btn" }, [logoOf() ? "Trocar foto/logo da galeria" : "Colocar foto/logo da galeria", logoInput(false, logoMsg)]),
               h("label", { class: "btn" }, ["Tirar foto agora", logoInput(true, logoMsg)]),
-              logoOf() ? h("button", { type: "button", class: "btn", onclick: function () { salvarLogo("", logoMsg); } }, ["Remover foto/logo"]) : null
+              logoOf() ? h("button", { type: "button", class: "btn btn-del", onclick: function () { salvarLogo("", logoMsg); } }, ["Remover foto/logo"]) : null
             ])
           ]);
           box.appendChild(h("div", { class: "x-field" }, [h("span", null, ["Foto/logo da sua vidraçaria"]), logoBox,
@@ -2673,7 +2678,7 @@
                 rows,
                 h("div", { class: "links" }, [
                   h("button", { type: "button", class: "btn", onclick: function () { g.thick.push({ t: "Nova", p: 0 }); dirty(true); renderPrices(); gb.querySelectorAll("details")[prices.glasses.indexOf(g)].open = true; } }, ["+ Espessura"]),
-                  h("button", { type: "button", class: "btn", onclick: function () { prices.glasses = prices.glasses.filter(function (x) { return x !== g; }); dirty(true); renderPrices(); } }, ["Remover este vidro"])
+                  h("button", { type: "button", class: "btn btn-del", onclick: function () { prices.glasses = prices.glasses.filter(function (x) { return x !== g; }); dirty(true); renderPrices(); } }, ["Remover este vidro"])
                 ])
               ])
             ]));
@@ -2699,7 +2704,7 @@
                   field("Acabamento sugerido", sel([["", "Nenhum"], ["lapidacao", "Lapidação"], ["bisote", "Bisotê"]], p.acab || "", function (e) { p.acab = e.target.value; dirty(); })),
                   field("Regra de segurança", sel([["", "Nenhuma"], ["box", "Box: temperado 8 mm"], ["porta", "Porta: temperado 10 mm"], ["guarda", "Guarda-corpo: laminado"], ["cobertura", "Cobertura: laminado"], ["fachada", "Fachada: laminado/refletivo"], ["janela", "Janela: evitar comum"], ["espelho", "Espelho"]], p.regra || "", function (e) { p.regra = e.target.value; dirty(); }))
                 ]),
-                h("div", { class: "links" }, [h("button", { type: "button", class: "btn", onclick: function () { prices.pieces = prices.pieces.filter(function (x) { return x !== p; }); dirty(true); renderPrices(); } }, ["Remover este tipo"])])
+                h("div", { class: "links" }, [h("button", { type: "button", class: "btn btn-del", onclick: function () { prices.pieces = prices.pieces.filter(function (x) { return x !== p; }); dirty(true); renderPrices(); } }, ["Remover este tipo"])])
               ])
             ]));
           });
@@ -2843,8 +2848,8 @@
       .auth-bar { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
         gap: 10px; font-size: 13px; text-align: center; }
       .auth-bar #authWho { overflow-wrap: anywhere; }
-      .auth-bar button { border: 1px solid currentColor; background: transparent; color: inherit; border-radius: 999px;
-        padding: 10px 18px; min-height: 44px; font: inherit; font-weight: 600; cursor: pointer; }
+      .auth-bar button { border: 1.5px solid currentColor; background: var(--fill-tertiary); color: inherit; border-radius: 999px;
+        padding: 10px 18px; min-height: 44px; font: inherit; font-weight: 700; cursor: pointer; }
       .pay-price { font-size: 40px; font-weight: 800; margin: 10px 0 2px; }
       .pay-price small { font-size: 16px; font-weight: 600; color: #555; }
       .pay-list { margin: 14px 0; padding-left: 20px; color: #333; font-size: 14.5px; line-height: 1.6; }
