@@ -31,6 +31,16 @@
       .x-top h1 { font: var(--type-title); }
       .x-top p { font: var(--type-small); color: var(--text-secondary); }
       .x-top p:empty { display: none; }
+      .x-shop { display: flex; align-items: center; gap: 12px; min-width: 0; }
+      .x-logo { flex: none; width: 54px; height: 54px; padding: 0; border-radius: 50%; border: 1.5px dashed var(--stroke-primary); background: var(--fill-segment, transparent); color: var(--text-secondary); font: var(--type-small); cursor: pointer; overflow: hidden; display: grid; place-items: center; }
+      .x-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .x-logo.is-set { border-style: solid; }
+      .x-logo-hint { cursor: pointer; }
+      input.x-logo-file, .x-field input.x-logo-file { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; }
+      .x-cfglogo label.btn { position: relative; }
+      .x-doc__logo { max-width: 150px; max-height: 64px; object-fit: contain; align-self: center; }
+      .x-cfglogo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+      .x-cfglogo img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; border: 1px solid var(--stroke-primary); }
       .x-tabs {
         position: sticky; top: calc(env(safe-area-inset-top, 0px) + 8px); z-index: 20;
         justify-self: center; max-width: 100%; display: flex; align-items: center; gap: 6px; padding: 5px;
@@ -188,8 +198,13 @@
     <div class="page" id="top">
       <p class="x-note x-noprint" style="background:#fff7e0;border:1px dashed #b58900;border-radius:12px;padding:8px 12px;margin:8px 0 0"><strong>Teste de 24 horas:</strong> versão só para conhecer o app. Orçamentos feitos aqui não passam para o aplicativo definitivo.</p>
       <header class="x-top">
-        <div>
-          <p id="shopLine" title="Toque para colocar o nome e a cidade da sua vidraçaria">Minha Vidraçaria · Sua cidade — toque para colocar</p>
+        <div class="x-shop">
+          <button type="button" id="shopLogo" class="x-logo" title="Toque para colocar a foto/logo da sua vidraçaria" aria-label="Foto ou logo da sua vidraçaria. Toque para colocar ou trocar"><span id="shopLogoTxt">Foto</span></button>
+          <div>
+            <p id="shopLine" title="Toque para colocar o nome e a cidade da sua vidraçaria">Minha Vidraçaria · Sua cidade — toque para colocar</p>
+            <p id="shopLogoHint" class="x-logo-hint" title="Toque para colocar a foto/logo da sua vidraçaria">Toque na foto para colocar a logo da sua vidraçaria</p>
+          </div>
+          <input type="file" id="logoFileTop" class="x-logo-file" accept="image/*" aria-hidden="true" tabindex="-1" />
         </div>
         <p id="syncNote">Carregando…</p>
       </header>
@@ -654,7 +669,7 @@
             M("espuma-expansiva", "Vedação e fixação", "Espuma expansiva", "un")
           ],
           cfg: {
-            nome: "Minha Vidraçaria", fone: "", cnpj: "", cidade: "",
+            nome: "Minha Vidraçaria", fone: "", cnpj: "", cidade: "", logo: "",
             impostos: 6, comissao: 0, margem: 30, perdaComum: 10, perdaTemp: 0, arred: 5, areaMin: 0.25, transpasse: 5,
             arredPreco: false
           }
@@ -1580,6 +1595,67 @@
           var f = it && it.fotoDesenho;
           return f && typeof f.data === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(f.data) ? f : null;
         }
+        // Foto/logo da vidracaria (perfil): fica em prices.cfg.logo, salva
+        // neste aparelho junto da tabela e entra no backup. Sem foto, o
+        // cabecalho mostra o convite para colocar.
+        function logoOf() {
+          var l = prices && prices.cfg && prices.cfg.logo;
+          return typeof l === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(l) ? l : "";
+        }
+        function renderLogo() {
+          var btn = $("shopLogo"), hint = $("shopLogoHint");
+          if (!btn) return;
+          var logo = logoOf();
+          clear(btn);
+          if (logo) btn.appendChild(h("img", { src: logo, alt: "Foto/logo da sua vidraçaria" }));
+          else btn.appendChild(h("span", null, ["Foto"]));
+          btn.classList.toggle("is-set", !!logo);
+          btn.title = logo ? "Toque para trocar a foto/logo da sua vidraçaria" : "Toque para colocar a foto/logo da sua vidraçaria";
+          if (hint) hint.hidden = !!logo;
+        }
+        function comprimirLogo(file) {
+          return new Promise(function (resolve, reject) {
+            function done(src, w, hgt) {
+              var max = 512, k = Math.min(1, max / Math.max(w, hgt)), cv = doc.createElement("canvas");
+              cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(hgt * k));
+              var x = cv.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(src, 0, 0, cv.width, cv.height);
+              var data = cv.toDataURL("image/jpeg", 0.82);
+              if (data.length > 160000) data = cv.toDataURL("image/jpeg", 0.65);
+              if (data.length > 160000) {
+                var cv2 = doc.createElement("canvas"); cv2.width = Math.round(cv.width * 0.7); cv2.height = Math.round(cv.height * 0.7);
+                var x2 = cv2.getContext("2d"); x2.fillStyle = "#fff"; x2.fillRect(0, 0, cv2.width, cv2.height); x2.drawImage(cv, 0, 0, cv2.width, cv2.height);
+                data = cv2.toDataURL("image/jpeg", 0.65);
+              }
+              resolve(data);
+            }
+            if (window.createImageBitmap) createImageBitmap(file).then(function (bm) { done(bm, bm.width, bm.height); }).catch(reject);
+            else {
+              var url = URL.createObjectURL(file), im = new Image();
+              im.onload = function () { done(im, im.naturalWidth, im.naturalHeight); URL.revokeObjectURL(url); };
+              im.onerror = function () { URL.revokeObjectURL(url); reject(new Error("foto")); };
+              im.src = url;
+            }
+          });
+        }
+        function salvarLogo(data, msg) {
+          prices.cfg.logo = data;
+          pricesDirty = true;
+          renderLogo(); update();
+          api("save_prices", { prices: prices }, null,
+            data ? "Foto/logo da vidraçaria salva neste aparelho." : "Foto/logo removida.",
+            msg || $("priceMsg")).then(function (ok) { if (ok) renderPrices(); });
+        }
+        function escolherLogo(file, msg) {
+          if (!file) return;
+          say(msg || $("priceMsg"), "Colocando a foto/logo…");
+          comprimirLogo(file).then(function (data) { salvarLogo(data, msg); })
+            .catch(function () { say(msg || $("priceMsg"), "Não foi possível abrir essa foto. Tente outra imagem da galeria.", true); });
+        }
+        function logoInput(cap, msg) {
+          return h("input", { type: "file", accept: "image/*", capture: cap ? "environment" : null, class: "x-logo-file", onchange: function (e) {
+            var f = e.target.files && e.target.files[0]; e.target.value = ""; escolherLogo(f, msg);
+          } });
+        }
         function comprimirFoto(file) {
           return new Promise(function (resolve, reject) {
             function done(src, w, h) {
@@ -1839,6 +1915,7 @@
           [].forEach.call($("pagamento").querySelectorAll("button"), function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-p") === R.pagamento)); });
           $("entradaField").hidden = R.pagamento !== "entrada";
           $("shopLine").textContent = [prices.cfg.nome, String(prices.cfg.cidade || "").trim() || "Sua cidade — toque para colocar"].filter(Boolean).join(" · ");
+          renderLogo();
           renderClient();
           var wa = waHref();
           $("waLink").href = wa; $("waLink2").href = wa;
@@ -1895,6 +1972,7 @@
         function renderClient() {
           var c = prices.cfg, box = $("clientDoc"); clear(box);
           var top = h("div", { class: "x-doc__top" }, [
+            logoOf() ? h("img", { class: "x-doc__logo", src: logoOf(), alt: "Logo de " + (c.nome || "Vidraçaria") }) : null,
             h("div", null, [h("h2", null, [c.nome || "Vidraçaria"]),
               h("p", null, [[c.fone ? "WhatsApp " + c.fone : "", c.cnpj ? "CNPJ " + c.cnpj : "", String(c.cidade || "").trim()].filter(Boolean).join(" · ")])]),
             h("div", null, [Q.exemplo ? h("p", null, [h("span", { class: "chip chip--solid" }, ["EXEMPLO"])]) : null,
@@ -2204,6 +2282,13 @@
         [].forEach.call(doc.querySelectorAll("[data-tab]"), function (b) { b.addEventListener("click", function () { showTab(b.getAttribute("data-tab")); }); });
         // Cabecalho: tocar leva a Precos > Configuracoes, onde ele mesmo
         // coloca/muda o nome da cidade (sem cidade presumida nem GPS).
+        // Foto/logo do perfil: tocar no avatar (ou no convite) escolhe a
+        // foto da galeria; trocar/remover tambem em Precos > Configuracoes.
+        $("shopLogo").addEventListener("click", function () { $("logoFileTop").click(); });
+        $("shopLogoHint").addEventListener("click", function () { $("logoFileTop").click(); });
+        $("logoFileTop").addEventListener("change", function (e) {
+          var f = e.target.files && e.target.files[0]; e.target.value = ""; escolherLogo(f, null);
+        });
         $("shopLine").style.cursor = "pointer";
         $("shopLine").addEventListener("click", function () {
           showTab("precos");
@@ -2532,6 +2617,18 @@
           cidadeInput.id = "cfgCidade";
           cidadeInput.placeholder = "Ex.: sua cidade – UF";
           box.appendChild(cidadeField);
+          var logoMsg = h("p", { class: "x-msg", role: "status" }, [""]);
+          var logoBox = h("div", { class: "x-cfglogo" }, [
+            logoOf() ? h("img", { src: logoOf(), alt: "Foto/logo da sua vidraçaria" }) : null,
+            h("div", { class: "links" }, [
+              h("label", { class: "btn" }, [logoOf() ? "Trocar foto/logo da galeria" : "Colocar foto/logo da galeria", logoInput(false, logoMsg)]),
+              h("label", { class: "btn" }, ["Tirar foto agora", logoInput(true, logoMsg)]),
+              logoOf() ? h("button", { type: "button", class: "btn", onclick: function () { salvarLogo("", logoMsg); } }, ["Remover foto/logo"]) : null
+            ])
+          ]);
+          box.appendChild(h("div", { class: "x-field" }, [h("span", null, ["Foto/logo da sua vidraçaria"]), logoBox,
+            h("p", { class: "x-note" }, ["Aparece no topo do app, junto do nome e da cidade, e na nota do cliente. Fica salva neste aparelho e entra no backup."]),
+            logoMsg]));
           [["impostos", "Impostos % (padrão)"], ["comissao", "Comissão/cartão % (padrão)"], ["margem", "Margem de lucro % (padrão)"],
             ["perdaComum", "Perda % comum/laminado"], ["perdaTemp", "Perda % temperado"], ["areaMin", "Área mínima por folha (m²)"],
             ["transpasse", "Transpasse por junção (cm)"]].forEach(function (f) { box.appendChild(pNum(c, f[0], f[1])); });
