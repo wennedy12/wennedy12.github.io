@@ -1,0 +1,27 @@
+{
+  "background_color": "#1d1d1f",
+  "description": "Versão de teste de 24 horas do Vidraceiro, só para conhecer o app de orçamentos.",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "any",
+      "src": "icons/icon.svg",
+      "type": "image/svg+xml"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "any",
+      "src": "icons/icon-maskable.svg",
+      "type": "image/svg+xml"
+    }
+  ],
+  "lang": "pt-BR",
+  "name": "Vidraceiro — Teste de 24 horas",
+  "orientation": "portrait",
+  "scope": "./",
+  "short_name": "Vidraceiro 24h",
+  "start_url": "./index.html",
+  "theme_color": "#1d1d1f",
+  "id": "./index.html"
+}
