@@ -1910,18 +1910,19 @@
           $("sLucro").textContent = brl(R.lucro);
           $("sLucroL").textContent = "Lucro (" + dec(R.preco ? R.lucro / R.preco * 100 : 0, 1) + "% do preço)";
           $("sImp").textContent = brl(R.impR);
+          $("sImp").parentNode.hidden = !(R.imp > 0); // imposto zerado nao aparece
           var pw = $("pctWarn");
           pw.hidden = !R.pctBad;
           pw.textContent = "Impostos + comissão + margem somam " + dec(R.pct, 0) + "%. Precisa ser menos de 100%.";
           var dl = $("tRows"); clear(dl);
           dl.appendChild(row("Soma dos custos das peças", null, brl(R.somaPecas)));
           if (R.somaMat > 0 || R.mats.length) dl.appendChild(row("Peças e materiais", R.mats.length + " item(ns)", brl(R.somaMat)));
-          dl.appendChild(row("Deslocamento / frete", null, brl(R.desloc)));
-          dl.appendChild(row("Outros custos", null, brl(R.outros)));
+          if (R.desloc > 0) dl.appendChild(row("Deslocamento / frete", null, brl(R.desloc)));
+          if (R.outros > 0) dl.appendChild(row("Outros custos", null, brl(R.outros)));
           dl.appendChild(row("Custo total", null, brl(R.custo)));
-          dl.appendChild(row("Impostos", dec(R.imp, 1) + "% do preço", brl(R.impR)));
+          if (R.imp > 0) dl.appendChild(row("Impostos", dec(R.imp, 1) + "% do preço", brl(R.impR)));
           if (R.comR) dl.appendChild(row("Comissão / cartão", dec(R.com, 1) + "% do preço", brl(R.comR)));
-          dl.appendChild(row("Lucro", "margem pedida " + dec(R.mar, 1) + "%", brl(R.lucro)));
+          if (R.mar > 0 || Math.abs(R.lucro) > 0.005) dl.appendChild(row("Lucro", "margem pedida " + dec(R.mar, 1) + "%", brl(R.lucro)));
           if (Q.order.arred) dl.appendChild(row("Preço antes de arredondar", null, brl(R.bruto)));
           dl.appendChild(row("Preço médio por m²", dec(R.area, 2) + " m² de vidro", brl(R.porM2)));
           if (R.desc) dl.appendChild(row("À vista", dec(R.desc, 1) + "% de desconto", brl(R.avista)));
@@ -2653,10 +2654,22 @@
             logoMsg]));
           [["impostos", "Impostos % (padrão)"], ["comissao", "Comissão/cartão % (padrão)"], ["margem", "Margem de lucro % (padrão)"],
             ["perdaComum", "Perda % comum/laminado"], ["perdaTemp", "Perda % temperado"], ["areaMin", "Área mínima por folha (m²)"],
-            ["transpasse", "Transpasse por junção (cm)"]].forEach(function (f) { box.appendChild(pNum(c, f[0], f[1])); });
+            ["transpasse", "Transpasse por junção (cm)"]].forEach(function (f) {
+            var el = pNum(c, f[0], f[1]);
+            // Editar o padrao de impostos/comissao/margem vale tambem para
+            // o orcamento aberto: zerar aqui tira o imposto da lista
+            // gerada. Nao mexe no exemplo nem nos ja salvos; ajuste fino
+            // de um orcamento continua em Custos.
+            if (["impostos", "comissao", "margem"].indexOf(f[0]) >= 0) {
+              el.querySelector("input").addEventListener("input", function () {
+                if (Q && !Q.exemplo) { Q.order[f[0]] = fmtIn(n0(c[f[0]])); fillForm(); update(); }
+              });
+            }
+            box.appendChild(el);
+          });
           box.appendChild(field("Arredondamento do temperado", sel([["1", "1 cm"], ["5", "5 cm"], ["10", "10 cm"]], String(n0(c.arred) || 5), function (e) { c.arred = +e.target.value; dirty(); })));
           box.appendChild(check("Arredondar preço final para R$ 5 (padrão)", c.arredPreco, function (e) { c.arredPreco = e.target.checked; dirty(); }));
-          box.appendChild(h("p", { class: "x-note" }, ["Impostos, margem e arredondamento valem para os próximos orçamentos; no orçamento aberto, ajuste em Custos."]));
+          box.appendChild(h("p", { class: "x-note" }, ["Impostos, comissão e margem padrão valem para o orçamento aberto e para os próximos. Num orçamento específico, ajuste em Custos."]));
 
           var gb = $("pGlass"); clear(gb);
           prices.glasses.forEach(function (g) {
