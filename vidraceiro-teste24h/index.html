@@ -25,7 +25,12 @@
     <link rel="stylesheet" href="hark-hero.css" />
     <style>
       [hidden] { display: none !important; }
-      html { -webkit-tap-highlight-color: transparent; }
+      /* Fonte grande do sistema: nao travar o ajuste de texto e usar rem
+         nos textos pequenos, para acompanhar o tamanho escolhido no
+         aparelho em vez de ficar em px fixo. */
+      html { -webkit-tap-highlight-color: transparent; font-size: 100%; -webkit-text-size-adjust: auto; text-size-adjust: auto; }
+      .x-note, .x-msg, .fineprint { font-size: max(0.875rem, 1em); }
+      .x-hint { font-size: max(0.8125rem, 0.95em); }
       body { overscroll-behavior-y: none; }
       .x-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 8px 16px; padding-top: 8px; }
       .x-top h1 { font: var(--type-title); }
@@ -236,6 +241,12 @@
             <button type="button" class="btn btn-del" id="discardEx">Descartar exemplo</button>
           </div>
           <div class="x-confirm x-noprint" id="exConfirm" hidden></div>
+          <div class="x-card x-noprint" id="firstStep" hidden>
+            <strong>Primeiro passo:</strong>
+            <p class="x-note">Confira seus preços na aba <strong>Preços</strong> antes do primeiro orçamento: os valores que já vêm (m² do vidro, imposto 6%, margem 30%, garantia de 90 dias) são <strong>exemplos</strong> para você trocar pelos seus. Depois volte aqui, informe cliente e medidas, e salve.</p>
+            <div class="links"><button type="button" class="btn" id="firstStepPrices">Conferir meus preços</button>
+            <button type="button" class="btn" id="firstStepHide">Entendi, vou orçar</button></div>
+          </div>
           <div class="links x-noprint"><button type="button" class="btn" id="loadEx">Carregar orçamento de exemplo</button></div>
 
           <div class="x-block">
@@ -385,7 +396,7 @@
         <section class="x-panel" id="tab-precos" role="tabpanel" hidden>
           <div class="head">
             <h2>Tabela de preços</h2>
-            <p class="head__sub">Ajuste uma vez e salve. Vale para todos os orçamentos.</p>
+            <p class="head__sub">Ajuste uma vez e salve. O padrão vale para o orçamento aberto e os próximos, sem atropelar ajuste específico.</p>
           </div>
           <aside class="callout" aria-label="Aviso">
             <p class="callout__head">Atenção</p>
@@ -474,7 +485,7 @@
 
           <div class="x-card" id="backupBox">
             <div class="x-card__head"><h3>Backup</h3></div>
-            <p class="x-note">Um arquivo com a tabela de preços, todos os orçamentos salvos e o rascunho. Use para guardar uma cópia ou levar para outro aparelho.</p>
+            <p class="x-note">Um arquivo com a tabela de preços, todos os orçamentos salvos e o rascunho. Use para guardar uma cópia ou levar para outro aparelho. O backup também carrega o registro do período grátis/assinatura deste aparelho: importar um backup vencido pode bloquear o app, e a conta (e-mail/senha) não vai no backup.</p>
             <p class="x-note" id="bkLast">Último backup: nunca. Exporte um backup para não perder seus orçamentos.</p>
             <div class="links">
               <button type="button" class="btn" id="bkExport">Exportar backup</button>
@@ -548,6 +559,7 @@
           s = String(s == null ? "" : s).trim().replace(/\s/g, "").replace(/^R\$/, "");
           if (!s) return NaN;
           if (s.indexOf(",") >= 0) s = s.replace(/\./g, "").replace(",", ".");
+          else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ""); // milhar pt-BR: 1.250 = 1250
           return parseFloat(s);
         }
         function n0(v) { v = num(v); return isFinite(v) ? v : 0; }
@@ -682,6 +694,11 @@
         };
 
         var prices = clone(DEFAULTS), quotes = [], anon = false, remote = false, Q = null, filter = "todos", pricesDirty = false;
+        var savedPadrao = null;
+        function snapshotPadrao() {
+          return { impostos: n0(prices.cfg.impostos), comissao: n0(prices.cfg.comissao), margem: n0(prices.cfg.margem),
+            desloc: n0(prices.acab.deslocamento), arred: !!prices.cfg.arredPreco };
+        }
 
         function mergePrices(p) {
           var d = clone(DEFAULTS);
@@ -797,7 +814,7 @@
         }
         function applyData(d) {
           d = d || {};
-          if (!pricesDirty) prices = mergePrices(d.prices);
+          if (!pricesDirty) { prices = mergePrices(d.prices); savedPadrao = snapshotPadrao(); }
           quotes = Array.isArray(d.quotes) ? d.quotes : [];
           anon = !!d.anonymous;
           doc.body.classList.toggle("x-anon", remote && anon);
@@ -855,15 +872,38 @@
           if (!(q >= 1) || q % 1) { r.err = "A quantidade deve ser um número inteiro, 1 ou mais."; r.badQ = true; return r; }
           if (!(f >= 1)) { r.err = "O número de folhas deve ser 1 ou mais."; r.badF = true; return r; }
           var tp = it.correr && f > 1 ? Math.max(0, n0(it.transpasse)) : 0;
-          var sw = (W + tp * (f - 1)) / f, sh = H, n = f * q;
+          // Box de canto: a largura e a soma das duas faces (iguais) e o
+          // transpasse vale por face, igual ao desenho tecnico. Antes o
+          // calculo tratava como uma corrida so e a folha do card nao
+          // batia com a da imagem (53,8 x 52,5 cm em 200cm/4 folhas).
+          var faces = (p && p.id === "boxc" && f > 1) ? 2 : 1, widths = [];
+          if (faces === 2) {
+            var FW = W / 2, nA = Math.ceil(f / 2), nB = f - nA;
+            [[FW, nA], [FW, nB]].forEach(function (fc) {
+              if (!fc[1]) return;
+              var pw = it.correr && fc[1] > 1 ? (fc[0] + tp * (fc[1] - 1)) / fc[1] : fc[0] / fc[1];
+              for (var wi = 0; wi < fc[1]; wi++) widths.push(pw);
+            });
+            r.warns.push("Box de canto: largura = soma das duas faces, consideradas iguais (" + cm(FW) + " cm cada). Se as faces forem diferentes, orce cada face como box frontal.");
+          } else {
+            var sw0 = (W + tp * (f - 1)) / f;
+            for (var wi2 = 0; wi2 < f; wi2++) widths.push(sw0);
+          }
+          var sw = widths[0], sh = H, n = f * q;
           var step = g.temp ? Math.max(1, n0(cfg.arred)) : 0;
-          var bw = step ? Math.ceil(sw / step - 1e-9) * step : sw, bh = step ? Math.ceil(sh / step - 1e-9) * step : sh;
-          var minA = Math.max(0, n0(cfg.areaMin)), rawBill = bw * bh / 10000, sheetBill = Math.max(rawBill, minA);
-          r.sheet = { w: sw, h: sh, bw: bw, bh: bh, n: n, f: f, tp: tp };
-          r.areaReal = sw * sh / 10000 * n;
-          r.areaBill = sheetBill * n;
+          function billW(w) { return step ? Math.ceil(w / step - 1e-9) * step : w; }
+          var bw = billW(sw), bh = step ? Math.ceil(sh / step - 1e-9) * step : sh;
+          var minA = Math.max(0, n0(cfg.areaMin));
+          var rawBill = 0, sheetBill = 0;
+          widths.forEach(function (w) {
+            rawBill += billW(w) * bh / 10000;
+            sheetBill += Math.max(billW(w) * bh / 10000, minA);
+          });
+          r.sheet = { w: sw, h: sh, bw: bw, bh: bh, n: n, f: f, tp: tp, widths: widths, faces: faces };
+          r.areaReal = widths.reduce(function (s, w) { return s + w; }, 0) * sh / 10000 * q;
+          r.areaBill = sheetBill * q;
           r.minApplied = sheetBill > rawBill + 1e-9;
-          r.perim = 2 * (sw + sh) / 100 * n;
+          r.perim = widths.reduce(function (s, w) { return s + 2 * (w + sh); }, 0) / 100 * q;
           var isM = isMirror(p), sg = isM && it.shape ? shapeGeo(it.shape, sw, sh) : null;
           if (sg) { r.shape = sg; r.areaReal = sg.area / 10000 * n; r.perim = sg.perim / 100 * n; r.curva = sg.curved / 100 * n; }
           r.corPct = g.cor && it.cor !== "incolor" ? n0(prices.cores[it.cor]) : 0;
@@ -902,10 +942,16 @@
           var soma = somaPecas + somaMat;
           var desloc = Math.max(0, n0(o.desloc)), outros = Math.max(0, n0(o.outros));
           var custo = soma + desloc + outros;
-          var imp = n0(o.impostos), com = n0(o.comissao), mar = n0(o.margem), pct = imp + com + mar;
+          var impRaw = n0(o.impostos), comRaw = n0(o.comissao), marRaw = n0(o.margem);
+          var imp = Math.max(0, impRaw), com = Math.max(0, comRaw), mar = Math.max(0, marRaw), pct = imp + com + mar;
           var R = { items: items, mats: mats, somaPecas: somaPecas, somaMat: somaMat, soma: soma, desloc: desloc, outros: outros, custo: custo, imp: imp, com: com, mar: mar, pct: pct };
           var byMargin = pct < 100 ? custo / (1 - pct / 100) : 0, byMarkup = custo * (1 + pct / 100);
           R.pctBad = o.metodo !== "markup" && pct >= 100;
+          R.negBad = impRaw < 0 || comRaw < 0 || marRaw < 0 || n0(o.desloc) < 0 || n0(o.outros) < 0 || n0(o.desconto) < 0;
+          R.descBad = n0(o.desconto) >= 100;
+          R.invalid = R.pctBad ? "Impostos + comissão + margem somam " + dec(pct, 0) + "%: precisa ser menos de 100% para o preço existir. Corrija em Custos antes de salvar ou enviar."
+            : R.negBad ? "Há valor negativo em impostos, comissão, margem, custos ou desconto. Corrija em Custos: valor negativo vende abaixo do custo."
+            : R.descBad ? "Desconto de 100% ou mais zera o preço. Corrija o desconto antes de salvar ou enviar." : "";
           R.bruto = o.metodo === "markup" ? byMarkup : byMargin;
           R.alt = o.metodo === "markup" ? byMargin : byMarkup;
           R.preco = o.arred ? Math.round(R.bruto / 5) * 5 : Math.round(R.bruto * 100) / 100;
@@ -934,9 +980,9 @@
           // entram na linha nem sao expostos; seguem embutidos nas pecas.
           // Sem pecas/materiais, a linha fecha o total sozinha.
           R.custosManual = Math.round((desloc + outros) * 100) / 100;
-          R.custosCliente = soma > 0
-            ? Math.min(R.custosManual, Math.max(0, R.preco))
-            : (R.custosManual > 0 ? Math.max(0, R.preco) : 0);
+          // Sem pecas/materiais nao ha onde embutir: mostrar a linha pelo
+          // preco inteiro revelaria imposto/margem (gross-up). Some a linha.
+          R.custosCliente = soma > 0 ? Math.min(R.custosManual, Math.max(0, R.preco)) : 0;
           var distribuir = Math.max(0, Math.round((R.preco - R.custosCliente) * 100) / 100);
           var lines = items.map(function (r) { return r.ok ? r.sub : 0; }).concat(mats.map(function (m) { return m.sub; }));
           var acc = 0, lastLine = -1;
@@ -1091,7 +1137,7 @@
             var total = h("span", { class: "x-mtotal" }, ["= " + brl(Math.max(0, n0(m.qty)) * Math.max(0, n0(m.preco)))]);
             function upd() { total.textContent = "= " + brl(Math.max(0, n0(m.qty)) * Math.max(0, n0(m.preco))); update(); }
             box.appendChild(h("div", { class: "x-mrow" }, [
-              field("Item", txt(m.nome, function (e) { m.nome = e.target.value; scheduleDraft(); }, "text")),
+              field("Item", txt(m.nome, function (e) { m.nome = e.target.value; update(); }, "text")),
               field("Qtd (" + (m.un || "un") + ")", txt(m.qty, function (e) { m.qty = e.target.value; upd(); }, "decimal")),
               h("label", { class: "x-field x-mprice" }, [h("span", null, ["Preço unit. R$"]), txt(m.preco, function (e) { m.preco = e.target.value; upd(); }, "decimal"), total]),
               h("button", { type: "button", class: "x-x", "aria-label": "Remover " + (m.nome || "item"), onclick: function () { Q.materiais = Q.materiais.filter(function (x) { return x !== m; }); renderMateriais(); update(); } }, ["×"])
@@ -1112,7 +1158,9 @@
           r.warns.forEach(function (w) { box.appendChild(h("p", { class: "x-warn" }, [w])); });
           if (!r.ok) { box.appendChild(h("p", { class: "x-warn" }, [r.err])); return; }
           var s = r.sheet, g = findGlass(it.glass);
-          var sheetTxt = (s.f > 1 ? s.f + " folhas de " : "Folha de ") + cm(s.w) + " × " + cm(s.h) + " cm" +
+          var uniqW = (s.widths || [s.w]).filter(function (w, i, a) { return a.indexOf(w) === i; });
+          var sheetTxt = (s.f > 1 ? s.f + " folhas de " : "Folha de ") +
+            uniqW.map(function (w) { return cm(w); }).join(" / ") + " × " + cm(s.h) + " cm" +
             (s.tp ? " (transpasse " + cm(s.tp) + " cm por junção)" : "") + " · " + s.n + " vidro(s) no total";
           box.appendChild(h("p", { class: "x-note" }, [sheetTxt]));
           if (g && g.temp && (s.bw !== s.w || s.bh !== s.h)) box.appendChild(h("p", { class: "x-note" }, ["Medida de cobrança por folha: " + cm(s.bw) + " × " + cm(s.bh) + " cm"]));
@@ -1460,7 +1508,9 @@
           }
           btns.push(h("button", { type: "button", class: "btn", onclick: function () {
             var mm = model(it); if (!mm) { say(msg, "Informe largura e altura primeiro.", true); return; }
-            downloadPNG(st.view === "tec" ? techSVG(mm, st.t) : clientSVG(mm, st.t), "desenho-peca-" + (Q.itens.indexOf(it) + 1) + ".png", msg);
+            // Sempre fechado (t=0): baixar durante a animacao distorcia a
+            // folha/porta na imagem que vai para a fornecedora.
+            downloadPNG(st.view === "tec" ? techSVG(mm, 0) : clientSVG(mm, 0), "desenho-peca-" + (Q.itens.indexOf(it) + 1) + ".png", msg);
           } }, ["Baixar imagem"]));
           if (m && m.shape) btns.push(h("button", { type: "button", class: "btn", onclick: function () { shareShape(it, msg); } }, ["Enviar desenho"]));
           return h("div", { class: "x-draw" }, [
@@ -1658,9 +1708,16 @@
           });
         }
         function salvarLogo(data, msg) {
+          var tinhaEdicao = pricesDirty;
           prices.cfg.logo = data;
-          pricesDirty = true;
           renderLogo(); update();
+          if (tinhaEdicao) {
+            // Nao salvar a tabela inteira por causa da logo: edicoes de
+            // preco ainda nao salvas continuam esperando o Salvar tabela.
+            say(msg || $("priceMsg"), "Foto/logo colocada. Ela entra junto quando você tocar em Salvar tabela (há alterações de preço ainda não salvas).");
+            return;
+          }
+          pricesDirty = true;
           api("save_prices", { prices: prices }, null,
             data ? "Foto/logo da vidraçaria salva neste aparelho." : "Foto/logo removida.",
             msg || $("priceMsg")).then(function (ok) { if (ok) renderPrices(); });
@@ -1912,8 +1969,8 @@
           $("sImp").textContent = brl(R.impR);
           $("sImp").parentNode.hidden = !(R.imp > 0); // imposto zerado nao aparece
           var pw = $("pctWarn");
-          pw.hidden = !R.pctBad;
-          pw.textContent = "Impostos + comissão + margem somam " + dec(R.pct, 0) + "%. Precisa ser menos de 100%.";
+          pw.hidden = !R.invalid;
+          pw.textContent = R.invalid;
           var dl = $("tRows"); clear(dl);
           dl.appendChild(row("Soma dos custos das peças", null, brl(R.somaPecas)));
           if (R.somaMat > 0 || R.mats.length) dl.appendChild(row("Peças e materiais", R.mats.length + " item(ns)", brl(R.somaMat)));
@@ -1938,6 +1995,8 @@
           $("shopLine").textContent = [prices.cfg.nome, String(prices.cfg.cidade || "").trim() || "Sua cidade — toque para colocar"].filter(Boolean).join(" · ");
           renderLogo();
           renderClient();
+          var fs = $("firstStep");
+          if (fs) fs.hidden = !(quotes.length === 0 && !Q.exemplo && !window.__firstStepOff);
           var wa = waHref();
           $("waLink").href = wa; $("waLink2").href = wa;
           scheduleDraft();
@@ -1979,14 +2038,21 @@
           if (fotoOf(it)) ex.push("foto do desenho anexada");
           return { name: p ? p.name : "Peça", line: parts.join(" · "), extra: ex.join(", ") };
         }
-        function payText() {
+        function payText(rx) {
+          R = rx || R;
           var t = [], meio = R.pagamento === "pix" ? " no Pix" : R.pagamento === "dinheiro" ? " em dinheiro" : "";
           if (R.pagamento === "entrada") {
             t.push("Entrada de " + brl(R.entrada) + " (" + dec(R.entradaPct, 0) + "%) + " + brl(R.restante) + " na entrega");
+            if (R.desc) t.push("Desconto à vista de " + dec(R.desc, 0) + "% não aplicado neste pagamento (só à vista: " + brl(R.avista) + ")");
+            if (R.n > 1) t.push("Parcelado: " + R.n + "× de " + brl(R.parcela) + " (total " + brl(R.totalParc) + ")");
             return t;
           }
           if (R.desc) t.push("À vista" + meio + ": " + brl(R.avista) + " (" + dec(R.desc, 0) + "% de desconto)");
-          if (R.n > 1) t.push("Parcelado: " + R.n + "× de " + brl(R.parcela) + (R.juros ? " (total " + brl(R.totalParc) + ")" : " sem juros"));
+          if (R.n > 1) {
+            var parc = Math.floor(R.totalParc / R.n * 100) / 100, ultima = Math.round((R.totalParc - parc * (R.n - 1)) * 100) / 100;
+            t.push("Parcelado: " + (ultima === parc ? R.n + "× de " + brl(parc) : (R.n - 1) + "× de " + brl(parc) + " + última de " + brl(ultima)) +
+              " (total " + brl(R.totalParc) + (R.juros ? ", com juros" : ", sem juros") + ")");
+          }
           if (!t.length) t.push("À vista" + meio + ": " + brl(R.preco));
           return t;
         }
@@ -2036,7 +2102,9 @@
         }
         function waHref() {
           var c = prices.cfg, L = [];
-          L.push("*Orçamento – " + (c.nome || "Vidraçaria") + "*");
+          L.push("*Orçamento – " + (c.nome || "Vidraçaria") + "*" + (Q.exemplo ? " — EXEMPLO" : ""));
+          var cab = [String(c.cidade || "").trim(), c.cnpj ? "CNPJ " + c.cnpj : ""].filter(Boolean);
+          if (cab.length) L.push(cab.join(" · "));
           if (Q.cliente.nome) L.push("Cliente: " + Q.cliente.nome);
           L.push("Data: " + fmtDate(Q.data));
           L.push("");
@@ -2065,7 +2133,7 @@
           var p = findPiece(it.piece), g = findGlass(it.glass), cor = CORES.filter(function (c) { return c[0] === it.cor; })[0] || CORES[0];
           var parts = [p ? p.name : "Peça"];
           parts.push([g ? g.name : "Vidro", g && g.cor ? cor[1].toLowerCase() : "", thickLabel(it.thick)].filter(Boolean).join(" "));
-          parts.push((it.shape && isMirror(p) ? "formato " + shapeLabel(it).toLowerCase() + ", " : "") + mt(it.w) + " × " + mt(it.h) + " m");
+          parts.push((it.shape && isMirror(p) ? "formato " + shapeLabel(it).toLowerCase() + ", " : "") + cm(n0(it.w)) + " × " + cm(n0(it.h)) + " cm");
           if (n0(it.folhas) > 1) parts.push(Math.round(n0(it.folhas)) + " folhas");
           var ex = itemDesc(it).extra; if (ex) parts.push(ex);
           parts.push(Math.round(n0(it.qty)) + " un.");
@@ -2092,24 +2160,38 @@
             }
             var r = calcOrder(), c = prices.cfg;
             var total = savedTotal != null && isFinite(savedTotal) && savedTotal > 0 ? Math.round(savedTotal * 100) / 100 : r.preco;
-            var fator = r.preco > 0 ? total / r.preco : 1, lines = [], n = 0;
-            Q.itens.forEach(function (it, i) { if (r.items[i].ok) lines.push({ n: ++n, desc: listDesc(it), price: brl(Math.round(r.itemPrice[i] * fator * 100) / 100) }); });
-            r.mats.forEach(function (m, i) { lines.push({ n: ++n, desc: m.nome + " — " + dec(m.qty, m.qty % 1 ? 2 : 0) + " " + m.un, price: brl(Math.round(r.matPrice[i] * fator * 100) / 100) }); });
-            if (r.custosCliente > 0) lines.push({ n: ++n, desc: "Custos e encargos", price: brl(Math.round(r.custosCliente * fator * 100) / 100) });
+            var fator = r.preco > 0 ? total / r.preco : 1, raw = [], n = 0;
+            Q.itens.forEach(function (it, i) { if (r.items[i].ok) raw.push({ desc: listDesc(it), v: r.itemPrice[i] * fator }); });
+            r.mats.forEach(function (m, i) { raw.push({ desc: m.nome + " — " + dec(m.qty, m.qty % 1 ? 2 : 0) + " " + m.un, v: r.matPrice[i] * fator }); });
+            if (r.custosCliente > 0) raw.push({ desc: "Custos e encargos", v: r.custosCliente * fator });
+            // Arredonda linha a linha e ajusta a ultima: a soma das linhas
+            // fecha com o TOTAL (antes podia somar 99,99 contra 100,00).
+            var accL = 0, lines = raw.map(function (x, k) {
+              var v = k === raw.length - 1 ? Math.round((total - accL) * 100) / 100 : Math.round(x.v * 100) / 100;
+              accL += v;
+              return { n: ++n, desc: x.desc, price: brl(v) };
+            });
             out = { lines: lines, total: brl(total), shop: c.nome || "Vidraçaria", client: Q.cliente.nome || "", fone: Q.cliente.fone || "",
-              date: fmtDate(Q.data), prazo: diasTxt(Q.order.prazo), garantia: diasTxt(Q.order.garantia) };
+              date: fmtDate(Q.data), prazo: diasTxt(Q.order.prazo), garantia: diasTxt(Q.order.garantia),
+              pagamento: payText(r), cidade: String(c.cidade || "").trim(), cnpj: c.cnpj || "",
+              contato: c.fone || "", obs: Q.cliente.obs || "", exemplo: !!Q.exemplo };
           } finally { Q = keep; }
           return out;
         }
         function listText(L) {
-          var t = ["Orçamento – " + L.shop];
+          var t = ["Orçamento – " + L.shop + (L.exemplo ? " — EXEMPLO" : "")];
+          var cab = [L.cidade, L.cnpj ? "CNPJ " + L.cnpj : ""].filter(Boolean);
+          if (cab.length) t.push(cab.join(" · "));
           if (L.client) t.push("Cliente: " + L.client);
           if (L.date) t.push("Data: " + L.date);
           t.push("");
           L.lines.forEach(function (x) { t.push(x.n + ". " + x.desc + " — " + x.price); t.push(""); });
           t.push("TOTAL: " + L.total);
+          (L.pagamento || []).forEach(function (x) { t.push(x); });
           if (L.prazo) t.push("Prazo de entrega: " + L.prazo);
           if (L.garantia) t.push("Garantia: " + L.garantia);
+          if (L.obs) t.push("Obs.: " + L.obs);
+          if (L.contato) t.push("Contato: " + L.contato);
           return t.join("\n");
         }
         var listCur = null, listOpener = null;
@@ -2123,7 +2205,8 @@
           })));
           else body.appendChild(h("p", { class: "x-warn" }, ["Preencha as medidas das peças para gerar a lista."]));
           body.appendChild(h("div", { class: "x-ltotal" }, [h("span", null, ["TOTAL"]), h("strong", null, [L.total])]));
-          var meta = [L.prazo ? "Prazo de entrega: " + L.prazo : "", L.garantia ? "Garantia: " + L.garantia : ""].filter(Boolean);
+          var meta = (L.pagamento || []).concat([L.prazo ? "Prazo de entrega: " + L.prazo : "", L.garantia ? "Garantia: " + L.garantia : "",
+            L.obs ? "Obs.: " + L.obs : "", L.contato ? "Contato: " + L.contato : ""]).filter(Boolean);
           if (meta.length) body.appendChild(h("p", { class: "x-lmeta" }, [meta.join("\n")]));
           var d = String(L.fone).replace(/\D/g, "");
           if (d.length === 10 || d.length === 11) d = "55" + d;
@@ -2147,8 +2230,8 @@
           say($("listNote"), text);
           var ta = $("listBox"); ta.focus(); ta.select();
         }
-        $("listBtn").addEventListener("click", function () { openList(Q); });
-        $("listBtn2").addEventListener("click", function () { openList(Q); });
+        $("listBtn").addEventListener("click", function () { if (!blockInvalid()) openList(Q); });
+        $("listBtn2").addEventListener("click", function () { if (!blockInvalid()) openList(Q); });
         $("listClose").addEventListener("click", closeList);
         $("listModal").addEventListener("click", function (e) { if (e.target === e.currentTarget) closeList(); });
         doc.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("listModal").hidden) closeList(); });
@@ -2191,13 +2274,16 @@
           el.addEventListener(el.type === "checkbox" ? "change" : "input", function () {
             var k = el.getAttribute("data-o");
             Q.order[k] = el.type === "checkbox" ? el.checked : el.value;
+            if (["impostos", "comissao", "margem", "desloc", "arred"].indexOf(k) >= 0) {
+              Q.order._custom = Q.order._custom || {}; Q.order._custom[k] = true;
+            }
             el.parentNode.classList.toggle("is-bad", el.type !== "checkbox" && el.value !== "" && !(num(el.value) >= 0));
             update();
           });
         });
         $("metodo").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; Q.order.metodo = b.getAttribute("data-m"); update(); });
         $("pagamento").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; Q.order.pagamento = b.getAttribute("data-p"); update(); });
-        $("qStatus").addEventListener("change", function (e) { Q.status = e.target.value; });
+        $("qStatus").addEventListener("change", function (e) { Q.status = e.target.value; scheduleDraft(); });
         $("addItem").addEventListener("click", function () {
           var last = Q.itens[Q.itens.length - 1];
           Q.itens.push(newItem(last ? last.piece : prices.pieces[0].id));
@@ -2223,16 +2309,24 @@
           q.upd = new Date().toISOString();
           return q;
         }
+        function blockInvalid(msg) {
+          if (R && R.invalid) { say(msg || $("saveMsg"), R.invalid, true); return true; }
+          return false;
+        }
         $("saveQuote").addEventListener("click", function (e) {
           var msg = $("saveMsg");
+          if (blockInvalid(msg)) return;
           if (!R.items.some(function (r) { return r.ok; })) { say(msg, "Preencha as medidas de pelo menos uma peça.", true); return; }
           if (R.items.some(function (r) { return !r.ok; })) { say(msg, "Corrija as peças marcadas em vermelho antes de salvar.", true); return; }
           if (!Q.cliente.nome.trim()) { say(msg, "Informe o nome do cliente.", true); $("tab-novo").querySelector('[data-c="nome"]').focus(); return; }
           api("save_quote", { id: Q.id, quote: snapshot() }, e.currentTarget, "Orçamento salvo.", msg).then(function (ok) { if (ok) fillForm(); });
         });
+        ["waLink", "waLink2"].forEach(function (id) {
+          $(id).addEventListener("click", function (e) { if (blockInvalid()) e.preventDefault(); });
+        });
         $("seeClient").addEventListener("click", function () { showTab("cliente"); });
         $("backEdit").addEventListener("click", function () { showTab("novo"); });
-        function doPrint() { showTab("cliente"); setTimeout(function () { window.print(); }, 80); }
+        function doPrint() { if (blockInvalid()) { showTab("novo"); return; } showTab("cliente"); setTimeout(function () { window.print(); }, 80); }
         $("printBtn").addEventListener("click", doPrint);
         $("printBtn2").addEventListener("click", doPrint);
         function askConfirm(slot, text, yes) {
@@ -2271,6 +2365,8 @@
           Object.assign(q.order, { impostos: "6", margem: "30", comissao: "0" });
           return q;
         }
+        $("firstStepPrices").addEventListener("click", function () { showTab("precos"); });
+        $("firstStepHide").addEventListener("click", function () { window.__firstStepOff = true; $("firstStep").hidden = true; });
         $("loadEx").addEventListener("click", function () {
           askConfirm($("exConfirm"), "Carregar o orçamento de exemplo? O que não foi salvo será perdido.", function () {
             Q = sampleQuote(); fillForm(); renderItems(); update(); say($("saveMsg"), "Exemplo carregado.");
@@ -2320,6 +2416,23 @@
         });
 
         // ---------- saved quotes ----------
+        function hasUnsavedWork() {
+          if (!Q || Q.exemplo) return false;
+          var saved = quotes.filter(function (x) { return x.id === Q.id; })[0];
+          if (!saved) return !!(Q.cliente.nome.trim() || Q.itens.some(function (it) { return n0(it.w) > 0 && n0(it.h) > 0; }) || (Q.materiais || []).length);
+          return JSON.stringify(snapshotSemTotal()) !== JSON.stringify(Object.assign({}, saved, { total: undefined, custo: undefined, lucro: undefined, resumo: undefined, upd: undefined }));
+        }
+        function snapshotSemTotal() {
+          var q = clone(Q); delete q.total; delete q.custo; delete q.lucro; delete q.resumo; delete q.upd; return q;
+        }
+        function confirmDiscardDraft(slot, yes) {
+          if (!hasUnsavedWork()) { yes(); return; }
+          askConfirm(slot, "Você tem um orçamento aberto com alterações não salvas. Abrir outro apaga esse rascunho. Continuar?", yes);
+        }
+        function duplicarSalvo(q, btn) {
+          openQuote(q, true);
+          api("save_quote", { id: Q.id, quote: snapshot() }, btn, "Cópia salva e aberta.", $("saveMsg")).then(function (ok) { if (ok) { fillForm(); showTab("novo"); } else say($("listMsg"), $("saveMsg").textContent, true); });
+        }
         var MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
         function renderSaved() {
           var month = today().slice(0, 7), aprov = 0, nAprov = 0;
@@ -2339,13 +2452,16 @@
             li.appendChild(h("span", { class: "checklist__note" }, [brl(n0(q.total))]));
             var conf = h("div", { class: "x-confirm", hidden: true });
             var acts = h("div", { class: "x-acts" }, [
-              h("button", { type: "button", class: "btn", onclick: function () { openQuote(q); showTab("novo"); } }, ["Abrir"]),
+              h("button", { type: "button", class: "btn", onclick: function () {
+                confirmDiscardDraft(conf, function () { openQuote(q); showTab("novo"); });
+              } }, ["Abrir"]),
               h("button", { type: "button", class: "btn", onclick: function () { openList(q, n0(q.total)); } }, ["Gerar lista para o cliente"]),
               h("button", { type: "button", class: "btn x-save", onclick: function (e) {
-                openQuote(q, true);
-                api("save_quote", { id: Q.id, quote: snapshot() }, e.currentTarget, "Cópia salva e aberta.", $("saveMsg")).then(function (ok) { if (ok) { fillForm(); showTab("novo"); } else say($("listMsg"), $("saveMsg").textContent, true); });
+                var btnDup = e.currentTarget;
+                confirmDiscardDraft(conf, function () { duplicarSalvo(q, btnDup); });
               } }, ["Duplicar"]),
               h("select", { class: "x-save", "aria-label": "Status", value: q.status || "aberto", onchange: function (e) {
+                if (Q && Q.id === q.id) { Q.status = e.target.value; $("qStatus").value = e.target.value; scheduleDraft(); }
                 api("set_status", { id: q.id, status: e.target.value }, e.target, "Status atualizado.", $("listMsg"));
               } }, Object.keys(STATUS).map(function (k) { return h("option", { value: k }, [STATUS[k]]); })),
               h("button", { type: "button", class: "btn x-save btn-del", onclick: function () {
@@ -2469,7 +2585,11 @@
           return b.quotes.filter(function (q) { return mode === "replace" || !cur[q.id] || stamp(q) > stamp(cur[q.id]); });
         }
         function openImportedDraft(b, mode) {
-          if (mode === "replace" && b.draft) { draftReady = false; openQuote(b.draft); lastDraft = null; draftReady = true; scheduleDraft(); }
+          if (mode !== "replace") return;
+          draftReady = false;
+          if (b.draft) openQuote(b.draft);
+          else { Q = newQuote(); fillForm(); renderItems(); update(); }
+          lastDraft = null; draftReady = true; saveDraftNow();
         }
         function importLocal(b, mode) {
           var write = mergedList(b, mode), ok = true, qs;
@@ -2529,7 +2649,8 @@
             b = parseBackup(text);
           } catch (e) { say(bkMsg, e.message, true); slot.hidden = true; return; }
           if (remote && anon) { say(bkMsg, "Importar backup está desativado nesta visita.", true); return; }
-          say(bkMsg, "Backup válido: " + plural(b.quotes.length) + (b.prices ? " e tabela de preços" : "") + ".");
+          say(bkMsg, "Backup válido: " + plural(b.quotes.length) + (b.prices ? " e tabela de preços" : "") +
+            (b.selo ? ". Atenção: ele também traz o registro do período grátis/assinatura de outro aparelho." : "."));
           clear(slot); slot.hidden = false;
           slot.appendChild(h("span", null, ["Substituir tudo ou juntar com os atuais?"]));
           var bR = h("button", { type: "button", class: "btn btn-del", onclick: function () { slot.hidden = true; go("replace"); } }, ["Substituir tudo"]);
@@ -2660,16 +2781,14 @@
             // o orcamento aberto: zerar aqui tira o imposto da lista
             // gerada. Nao mexe no exemplo nem nos ja salvos; ajuste fino
             // de um orcamento continua em Custos.
-            if (["impostos", "comissao", "margem"].indexOf(f[0]) >= 0) {
-              el.querySelector("input").addEventListener("input", function () {
-                if (Q && !Q.exemplo) { Q.order[f[0]] = fmtIn(n0(c[f[0]])); fillForm(); update(); }
-              });
-            }
+            // Editar o padrao NAO mexe no orcamento aberto na hora: so
+            // vale ao Salvar tabela, e sem atropelar ajuste especifico
+            // feito em Custos (ver savePrices).
             box.appendChild(el);
           });
           box.appendChild(field("Arredondamento do temperado", sel([["1", "1 cm"], ["5", "5 cm"], ["10", "10 cm"]], String(n0(c.arred) || 5), function (e) { c.arred = +e.target.value; dirty(); })));
           box.appendChild(check("Arredondar preço final para R$ 5 (padrão)", c.arredPreco, function (e) { c.arredPreco = e.target.checked; dirty(); }));
-          box.appendChild(h("p", { class: "x-note" }, ["Impostos, comissão e margem padrão valem para o orçamento aberto e para os próximos. Num orçamento específico, ajuste em Custos."]));
+          box.appendChild(h("p", { class: "x-note" }, ["Ao salvar a tabela, impostos, comissão, margem, deslocamento e arredondamento padrão valem para o orçamento aberto — sem atropelar um ajuste específico que você fez em Custos — e para os próximos orçamentos."]));
 
           var gb = $("pGlass"); clear(gb);
           prices.glasses.forEach(function (g) {
@@ -2753,25 +2872,44 @@
           $(cfg.input).addEventListener("input", applyPriceSearch);
           $(cfg.input + "Limpar").addEventListener("click", function () { $(cfg.input).value = ""; applyPriceSearch(); $(cfg.input).focus(); });
         });
+        function clearPriceSearches() {
+          PRICE_SEARCHES.forEach(function (cfg) { var i = $(cfg.input); if (i) i.value = ""; });
+        }
         $("addGlass").addEventListener("click", function () {
+          clearPriceSearches();
           prices.glasses.push({ id: uid("g"), name: "Novo vidro", temp: false, cor: false, thick: [{ t: "4 mm", p: 0 }] });
           dirty(true); renderPrices();
           var d = $("pGlass").lastElementChild; d.open = true; d.scrollIntoView({ block: "center" });
         });
         $("addPiece").addEventListener("click", function () {
+          clearPriceSearches();
           var g = prices.glasses[0];
           prices.pieces.push(P(uid("p"), "Nova peça", g ? g.id : "", g && g.thick[0] ? g.thick[0].t : "", 1, false, ""));
           dirty(true); renderPrices();
           var d = $("pPieces").lastElementChild; d.open = true; d.scrollIntoView({ block: "center" });
         });
         $("addMatPrice").addEventListener("click", function () {
+          clearPriceSearches();
           prices.materiais = Array.isArray(prices.materiais) ? prices.materiais : [];
           prices.materiais.push({ id: uid("mat"), grupo: "Outros", nome: "Novo material", un: "un", p: 0 });
           dirty(true); renderPrices();
           var d = $("pMats").lastElementChild; if (d) { d.open = true; d.scrollIntoView({ block: "center" }); }
         });
         $("savePrices").addEventListener("click", function (e) {
-          api("save_prices", { prices: prices }, e.currentTarget, "Tabela de preços salva.", $("priceMsg"));
+          // Padrao salvo vale para o orcamento aberto (era o bug de 30/12),
+          // mas nao atropela ajuste especifico de Custos (_custom) nem um
+          // valor antigo diferente do padrao anterior. Deslocamento e
+          // arredondamento propagam do mesmo jeito (antes nao propagavam).
+          if (Q && !Q.exemplo) {
+            var novo = snapshotPadrao(), custom = Q.order._custom || {};
+            ["impostos", "comissao", "margem", "desloc"].forEach(function (k) {
+              if (!custom[k] && (!savedPadrao || n0(Q.order[k]) === savedPadrao[k])) Q.order[k] = fmtIn(novo[k]);
+            });
+            if (!custom.arred && (!savedPadrao || !!Q.order.arred === savedPadrao.arred)) Q.order.arred = novo.arred;
+            fillForm(); update();
+          }
+          api("save_prices", { prices: prices }, e.currentTarget, "Tabela de preços salva.", $("priceMsg"))
+            .then(function (ok) { if (ok) savedPadrao = snapshotPadrao(); });
         });
         $("resetPrices").addEventListener("click", function (e) {
           var btn = e.currentTarget;
@@ -2875,7 +3013,7 @@
       .auth-demo .test-links { margin-top: 10px; display: flex; gap: 14px; flex-wrap: wrap; }
       .auth-demo .test-links button { margin: 0; width: auto; background: none; color: #0a64d8;
         padding: 0; font-size: 13px; text-decoration: underline; }
-      @media print { .auth-gate, .auth-bar { display: none !important; } }
+      @media print { .auth-gate, .auth-bar { display: none !important; } body.auth-locked .page { display: none !important; } }
     </style>
     <div class="auth-gate" id="authGate" role="dialog" aria-modal="true" aria-labelledby="authTitle">
       <div class="auth-card">
@@ -2952,6 +3090,8 @@
             depois <strong>R$ 49,90/mês</strong> — vem pelo link oficial que ele vai te entregar.</p>
           <p class="auth-note">Os orçamentos feitos nesta versão de teste ficam guardados neste
             aparelho, mas não passam para o aplicativo definitivo.</p>
+          <button type="button" class="auth-main" id="payExportBackup">Exportar meu backup (orçamentos)</button>
+          <p class="auth-note">Mesmo com o acesso vencido, seus orçamentos são seus: baixe o backup quando quiser. A ferramenta de orçar continua bloqueada até assinar.</p>
           <button type="button" class="auth-link" id="payLogout">Sair da conta</button>
         </div>
       </div>
@@ -3578,6 +3718,7 @@
             allowed: allowed,
             phase: allowed ? "trial" : "blocked-trial",
             start: d.start, trialEnd: trialEnd, paidUntil: paidUntil || null,
+            payments: Array.isArray(d.payments) ? d.payments.slice() : [],
             price: PRICE
           };
         }
@@ -3586,7 +3727,9 @@
         function confirmPayment(method) {
           var d = ensure();
           var now = Date.now();
-          var base = Math.max(now, d.paidUntil || 0);
+          // Renovacao antecipada nao perde dias: empilha depois do fim do
+          // periodo gratis ou da assinatura vigente, o que for maior.
+          var base = Math.max(now, d.paidUntil || 0, now < d.start + TRIAL_MS ? d.start + TRIAL_MS : 0);
           d.paidUntil = base + TRIAL_MS;
           var receipt = {
             id: "VID-" + now.toString(36).toUpperCase(),
@@ -3788,14 +3931,67 @@
             return false;
           }
           hide();
+          renderSealBanner();
           return true;
+        }
+
+        // Aviso de vencimento + renovacao antecipada + recibos: faixa fixa
+        // quando faltam <=7 dias (teste curto: <=2h). Sem relogio/contagem
+        // regressiva; so o aviso para nao ser pego de surpresa.
+        var sealBanner = null;
+        function renderSealBanner() {
+          var st = window.VidraceiroSeal.status();
+          var fim = st.phase === "paid" ? st.paidUntil : st.trialEnd;
+          var resta = fim - Date.now();
+          var limite = (st.trialEnd - st.start) <= 86400000 ? 7200000 : 7 * 86400000;
+          var showBanner = !!activeEmail && st.allowed && resta > 0 && resta <= limite;
+          if (!showBanner) { if (sealBanner) sealBanner.hidden = true; return; }
+          if (!sealBanner) {
+            sealBanner = document.createElement("div");
+            sealBanner.id = "sealBanner";
+            sealBanner.setAttribute("role", "status");
+            sealBanner.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:60;background:#1d4ed8;color:#fff;border-radius:14px;padding:12px 14px;font-size:0.95rem;box-shadow:0 8px 24px rgba(0,0,0,.35)";
+            document.body.appendChild(sealBanner);
+          }
+          var dias = Math.ceil(resta / 86400000);
+          var quando = resta <= 7200000 && (st.trialEnd - st.start) <= 86400000
+            ? "em menos de 2 horas" : dias <= 1 ? "amanhã" : "em " + dias + " dias";
+          var last = st.payments && st.payments.length ? st.payments[st.payments.length - 1] : null;
+          sealBanner.innerHTML = "";
+          var txt = document.createElement("div");
+          txt.textContent = (st.phase === "paid" ? "Sua assinatura vence " : "Seu período grátis acaba ") + quando +
+            " (" + fmtDate(fim) + ")." +
+            (last ? " Último pagamento: R$ 49,90 em " + fmtDate(last.at) + " · comprovante " + last.id + "." : "");
+          sealBanner.appendChild(txt);
+          var sub = document.getElementById("paySubscribe");
+          if (sub) {
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.textContent = st.phase === "paid" ? "Renovar agora (sem perder dias)" : "Assinar agora (sem perder os dias grátis)";
+            btn.style.cssText = "margin-top:8px;background:#fff;color:#1d4ed8;border:0;border-radius:10px;padding:10px 14px;font-weight:700;font-size:1rem";
+            btn.addEventListener("click", function () { sub.click(); });
+            sealBanner.appendChild(btn);
+          }
+          var close = document.createElement("button");
+          close.type = "button";
+          close.textContent = "Fechar aviso";
+          close.style.cssText = "margin-top:8px;margin-left:8px;background:transparent;color:#fff;border:1px solid #fff;border-radius:10px;padding:10px 14px;font-size:1rem";
+          close.addEventListener("click", function () { sealBanner.hidden = true; });
+          sealBanner.appendChild(close);
+          sealBanner.hidden = false;
         }
         // Se vencer com o app aberto, bloqueia sem precisar recarregar.
         setInterval(function () {
           if (!activeEmail || !gate.hidden) return;
           var st = window.VidraceiroSeal.status();
           if (!st.allowed) openCard(st);
+          else renderSealBanner();
         }, 30000);
+        var payExport = document.getElementById("payExportBackup");
+        if (payExport) payExport.addEventListener("click", function () {
+          var bk = document.getElementById("bkExport");
+          if (bk) bk.click();
+        });
         document.getElementById("payLogout").addEventListener("click", function () {
           activeEmail = null;
           hide();
