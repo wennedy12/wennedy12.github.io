@@ -2992,7 +2992,10 @@
           24 horas corridas a partir do primeiro acesso neste aparelho e depois fica bloqueada.
           Orçamentos feitos nesta versão não passam para o aplicativo definitivo. O acesso de
           verdade — 30 dias grátis, depois assinatura de R$ 49,90 por mês — é entregue pelo
-          responsável pelo aplicativo, pelo link oficial.</p>
+          responsável pelo aplicativo, pelo link oficial. O acesso a esta versão de teste é
+          registrado (data, hora e cidade aproximada obtida pelo endereço IP da conexão), para o
+          responsável saber se o teste foi acessado. Não é coletada localização precisa (GPS) nem
+          o conteúdo dos seus orçamentos.</p>
 
           <h3>6. O que não pode</h3>
           <p>Não é permitido: tentar burlar o período grátis ou a assinatura; compartilhar a conta para
@@ -3967,6 +3970,41 @@
           navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(function (r) { r.update(); }).catch(function () {});
         });
       }
+    </script>
+
+    <script>
+      // Registro de acesso SOMENTE desta versao de teste de 24 horas:
+      // avisa o responsavel que o link foi aberto, com cidade aproximada
+      // pelo IP. Nao coleta GPS nem conteudo de orcamentos. Se falhar,
+      // o app segue normal. Um registro por sessao aberta.
+      (function registrarAcessoTeste24h() {
+        try {
+          if (sessionStorage.getItem("vidraceiro24h-acesso-registrado")) return;
+          sessionStorage.setItem("vidraceiro24h-acesso-registrado", "1");
+        } catch (e) {}
+        var ENDPOINT = "https://docs.google.com/forms/d/e/1FAIpQLSc3tissEEoSS9AQv9aSgZ3JKpKdoanntGCVRx6ez64Na1WBVA/formResponse";
+        function enviar(geo) {
+          try {
+            var dados = new URLSearchParams();
+            dados.set("entry.1853903221", "abertura-teste-24h");
+            dados.set("entry.1796230552", (geo && geo.city) || "");
+            dados.set("entry.32554637", (geo && (geo.region_code || geo.region)) || "");
+            dados.set("entry.1876912799", (geo && geo.country) || "");
+            var fuso = "";
+            try { fuso = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+            dados.set("entry.554555665", fuso);
+            dados.set("entry.391645941", navigator.language || "");
+            dados.set("entry.1764553498", (navigator.userAgent || "").slice(0, 180));
+            dados.set("entry.1879350630", document.referrer || "");
+            dados.set("entry.1501441358", new Date().toISOString());
+            fetch(ENDPOINT, { method: "POST", mode: "no-cors", body: dados, keepalive: true }).catch(function () {});
+          } catch (e) {}
+        }
+        fetch("https://ipwho.is/?fields=success,city,region,region_code,country")
+          .then(function (r) { return r.json(); })
+          .then(function (geo) { enviar(geo && geo.success ? geo : null); })
+          .catch(function () { enviar(null); });
+      })();
     </script>
   </body>
 </html>
