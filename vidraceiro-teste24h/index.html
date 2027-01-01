@@ -92,7 +92,8 @@
       /* Botoes de acao bem visiveis nos temas claro e escuro: azul para
          salvar/confirmar/acao, vermelho com letras brancas para excluir. */
       .btn { background: #0a64d8; color: #fff; border: 1px solid #0a64d8; font-weight: 600; }
-      .btn:hover { box-shadow: inset 0 0 0 100px rgba(255, 255, 255, 0.16); }
+      .btn:hover { box-shadow: inset 0 0 0 100px rgba(0, 0, 0, 0.12); }
+      @media (prefers-color-scheme: dark) { input, select, textarea { border-color: rgba(245, 245, 247, 0.38) !important; } }
       .btn.btn-del { background: #cf222e; color: #fff; border-color: light-dark(#cf222e, #ff8585); }
       button.btn:disabled { opacity: 0.5; cursor: default; }
       .x-final { display: grid; gap: 4px; padding: 20px 22px; border-radius: var(--r-l); background: var(--fill-primary); color: var(--text-primary-on); }
@@ -1968,8 +1969,9 @@
           });
           $("fFinal").textContent = brl(R.preco);
           $("dockPrice").textContent = brl(R.preco);
-          $("fSub").textContent = (R.area > 0 ? brl(R.porM2) + " por m² em média · " : "") +
-            (R.desc ? "à vista " + brl(R.avista) + " · " : "") + (R.n > 1 ? R.n + "× de " + brl(R.parcela) : "");
+          $("fSub").textContent = [R.area > 0 ? brl(R.porM2) + " por m² em média" : "",
+            R.desc ? "à vista " + brl(R.avista) : "",
+            R.n > 1 ? R.n + "× de " + brl(R.totalParc / R.n) + " (total " + brl(R.totalParc) + ")" : ""].filter(Boolean).join(" · ");
           $("sCusto").textContent = brl(R.custo);
           $("sLucro").textContent = brl(R.lucro);
           $("sLucroL").textContent = "Lucro (" + dec(R.preco ? R.lucro / R.preco * 100 : 0, 1) + "% do preço)";
@@ -2051,7 +2053,10 @@
           if (R.pagamento === "entrada") {
             t.push("Entrada de " + brl(R.entrada) + " (" + dec(R.entradaPct, 0) + "%) + " + brl(R.restante) + " na entrega");
             if (R.desc) t.push("Desconto à vista de " + dec(R.desc, 0) + "% não aplicado neste pagamento (só à vista: " + brl(R.avista) + ")");
-            if (R.n > 1) t.push("Parcelado: " + R.n + "× de " + brl(R.parcela) + " (total " + brl(R.totalParc) + ")");
+            if (R.n > 1) {
+              var pe = Math.floor(R.totalParc / R.n * 100) / 100, ue = Math.round((R.totalParc - pe * (R.n - 1)) * 100) / 100;
+              t.push("Parcelado: " + (ue === pe ? R.n + "× de " + brl(pe) : (R.n - 1) + "× de " + brl(pe) + " + última de " + brl(ue)) + " (total " + brl(R.totalParc) + ")");
+            }
             return t;
           }
           if (R.desc) t.push("À vista" + meio + ": " + brl(R.avista) + " (" + dec(R.desc, 0) + "% de desconto)");
@@ -2922,6 +2927,11 @@
           var d = $("pMats").lastElementChild; if (d) { d.open = true; d.scrollIntoView({ block: "center" }); }
         });
         $("savePrices").addEventListener("click", function (e) {
+          ["impostos", "comissao", "margem", "perdaComum", "perdaTemp"].forEach(function (k) {
+            if (n0(prices.cfg[k]) < 0) prices.cfg[k] = 0;
+          });
+          if (n0(prices.acab.deslocamento) < 0) prices.acab.deslocamento = 0;
+          renderPrices();
           // Padrao salvo vale para o orcamento aberto (era o bug de 30/12),
           // mas nao atropela ajuste especifico de Custos (_custom) nem um
           // valor antigo diferente do padrao anterior. Deslocamento e

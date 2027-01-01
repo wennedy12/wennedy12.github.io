@@ -1,7 +1,7 @@
 /* Vidraceiro PWA — service worker
    Rede primeiro para os arquivos do app (atualizacao chega na hora); cache como reserva offline.
    Fontes do Google: cache em tempo de execução quando houver rede. */
-var CACHE = "vidraceiro5min-v8";
+var CACHE = "vidraceiro5min-v9";
 var ASSETS = [
   "./",
   "./index.html",
