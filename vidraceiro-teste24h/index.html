@@ -29,8 +29,9 @@
          nos textos pequenos, para acompanhar o tamanho escolhido no
          aparelho em vez de ficar em px fixo. */
       html { -webkit-tap-highlight-color: transparent; font-size: 100%; -webkit-text-size-adjust: auto; text-size-adjust: auto; }
-      .x-note, .x-msg, .fineprint { font-size: max(0.875rem, 1em); }
-      .x-hint { font-size: max(0.8125rem, 0.95em); }
+      :root { --size-caption: 0.75rem; --size-small: 0.875rem; --size-body: 0.9375rem; }
+      .x-seg { gap: 8px; }
+      #firstStep .btn { min-height: 44px; font-size: 1rem; }
       body { overscroll-behavior-y: none; }
       .x-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 8px 16px; padding-top: 8px; }
       .x-top h1 { font: var(--type-title); }
@@ -906,10 +907,10 @@
           r.perim = widths.reduce(function (s, w) { return s + 2 * (w + sh); }, 0) / 100 * q;
           var isM = isMirror(p), sg = isM && it.shape ? shapeGeo(it.shape, sw, sh) : null;
           if (sg) { r.shape = sg; r.areaReal = sg.area / 10000 * n; r.perim = sg.perim / 100 * n; r.curva = sg.curved / 100 * n; }
-          r.corPct = g.cor && it.cor !== "incolor" ? n0(prices.cores[it.cor]) : 0;
+          r.corPct = Math.max(0, g.cor && it.cor !== "incolor" ? n0(prices.cores[it.cor]) : 0);
           r.custom = hasPm2 && (!t || Math.abs(num(it.pm2) - n0(t.p)) > 1e-9);
           r.m2 = (hasPm2 ? num(it.pm2) : n0(t.p)) * (1 + r.corPct / 100);
-          r.perda = g.temp ? n0(cfg.perdaTemp) : n0(cfg.perdaComum);
+          r.perda = Math.max(0, g.temp ? n0(cfg.perdaTemp) : n0(cfg.perdaComum));
           r.vidro = r.areaBill * r.m2 * (1 + r.perda / 100);
           r.acabList = [];
           function ac(on, label, v) { if (on && v > 0) r.acabList.push([label, v]); }
@@ -951,7 +952,10 @@
           R.descBad = n0(o.desconto) >= 100;
           R.invalid = R.pctBad ? "Impostos + comissão + margem somam " + dec(pct, 0) + "%: precisa ser menos de 100% para o preço existir. Corrija em Custos antes de salvar ou enviar."
             : R.negBad ? "Há valor negativo em impostos, comissão, margem, custos ou desconto. Corrija em Custos: valor negativo vende abaixo do custo."
-            : R.descBad ? "Desconto de 100% ou mais zera o preço. Corrija o desconto antes de salvar ou enviar." : "";
+            : R.descBad ? "Desconto de 100% ou mais zera o preço. Corrija o desconto antes de salvar ou enviar."
+            : (o.metodo === "markup" ? byMarkup : byMargin) < 0 ? "O preço ficou negativo. Confira perda, preços e percentuais em Preços/Custos."
+            : (!items.some(function (x) { return x.ok; }) && !(Q.materiais || []).length)
+              ? "Preencha as medidas de pelo menos uma peça (ou adicione um material) antes de salvar ou enviar." : "";
           R.bruto = o.metodo === "markup" ? byMarkup : byMargin;
           R.alt = o.metodo === "markup" ? byMargin : byMarkup;
           R.preco = o.arred ? Math.round(R.bruto / 5) * 5 : Math.round(R.bruto * 100) / 100;
@@ -1487,7 +1491,7 @@
           img.setAttribute("src", "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(c)));
         }
         function savePNG(cv, name) { var a = h("a", { href: cv.toDataURL("image/png"), download: name }); doc.body.appendChild(a); a.click(); a.remove(); }
-        function downloadPNG(svg, name, msg) { svgCanvas(svg, function (cv) { savePNG(cv, name); say(msg, "Imagem gerada."); }, msg); }
+        function downloadPNG(svg, name, msg, done) { svgCanvas(svg, function (cv) { savePNG(cv, name); say(msg, done || "Imagem gerada."); }, msg); }
         function fillSlot(it, slot) {
           if (!slot) return;
           clear(slot);
@@ -1510,7 +1514,10 @@
             var mm = model(it); if (!mm) { say(msg, "Informe largura e altura primeiro.", true); return; }
             // Sempre fechado (t=0): baixar durante a animacao distorcia a
             // folha/porta na imagem que vai para a fornecedora.
-            downloadPNG(st.view === "tec" ? techSVG(mm, 0) : clientSVG(mm, 0), "desenho-peca-" + (Q.itens.indexOf(it) + 1) + ".png", msg);
+            downloadPNG(st.view === "tec" ? techSVG(mm, 0) : clientSVG(mm, 0), "desenho-peca-" + (Q.itens.indexOf(it) + 1) + ".png", msg,
+              st.view === "tec" ? "Imagem técnica gerada (desenho fechado)."
+              : st.view === "3d" ? "Imagem gerada: vista Cliente fechada (a vista 3D não baixa). Para medidas, use a aba Técnica 2D."
+              : "Imagem gerada (desenho fechado).");
           } }, ["Baixar imagem"]));
           if (m && m.shape) btns.push(h("button", { type: "button", class: "btn", onclick: function () { shareShape(it, msg); } }, ["Enviar desenho"]));
           return h("div", { class: "x-draw" }, [
@@ -2173,7 +2180,10 @@
             });
             out = { lines: lines, total: brl(total), shop: c.nome || "Vidraçaria", client: Q.cliente.nome || "", fone: Q.cliente.fone || "",
               date: fmtDate(Q.data), prazo: diasTxt(Q.order.prazo), garantia: diasTxt(Q.order.garantia),
-              pagamento: payText(r), cidade: String(c.cidade || "").trim(), cnpj: c.cnpj || "",
+              pagamento: payText(fator === 1 ? r : Object.assign({}, r, {
+                preco: r.preco * fator, avista: r.avista * fator, entrada: r.entrada * fator,
+                restante: r.restante * fator, totalParc: r.totalParc * fator, parcela: r.parcela * fator
+              })), cidade: String(c.cidade || "").trim(), cnpj: c.cnpj || "",
               contato: c.fone || "", obs: Q.cliente.obs || "", exemplo: !!Q.exemplo };
           } finally { Q = keep; }
           return out;
@@ -2196,9 +2206,12 @@
         }
         var listCur = null, listOpener = null;
         function openList(src, savedTotal) {
+          if (src !== Q) { var inv = quoteInvalid(src); if (inv) { say($("listMsg"), inv, true); return; } }
           var L = buildList(src, savedTotal), body = $("listBody"); clear(body);
           listCur = { L: L, text: listText(L) };
-          body.appendChild(h("div", { class: "x-ltop" }, [h("h3", null, [L.shop]),
+          body.appendChild(h("div", { class: "x-ltop" }, [h("h3", null, [L.shop + (L.exemplo ? " — EXEMPLO" : "")]),
+            ([L.cidade, L.cnpj ? "CNPJ " + L.cnpj : ""].filter(Boolean).length
+              ? h("p", null, [[L.cidade, L.cnpj ? "CNPJ " + L.cnpj : ""].filter(Boolean).join(" · ")]) : null),
             h("p", null, [[L.client ? "Cliente: " + L.client : "", L.date ? "Data: " + L.date : ""].filter(Boolean).join(" · ")])]));
           if (L.lines.length) body.appendChild(h("ol", { class: "x-list" }, L.lines.map(function (x) {
             return h("li", null, [h("span", null, [x.n + ". " + x.desc]), h("b", null, [x.price])]);
@@ -2429,7 +2442,20 @@
           if (!hasUnsavedWork()) { yes(); return; }
           askConfirm(slot, "Você tem um orçamento aberto com alterações não salvas. Abrir outro apaga esse rascunho. Continuar?", yes);
         }
+        function quoteInvalid(src) {
+          var keepQ = Q, keepR = R;
+          Q = clone(src);
+          Q.cliente = Object.assign({ nome: "", fone: "", end: "", obs: "" }, Q.cliente || {});
+          Q.order = Object.assign(newQuote().order, Q.order || {});
+          Q.itens = (Q.itens || []).map(function (it) { return Object.assign(newItem(it.piece || prices.pieces[0].id), it); });
+          Q.materiais = Array.isArray(Q.materiais) ? Q.materiais : [];
+          var inv = calcOrder().invalid;
+          Q = keepQ; R = keepR;
+          return inv;
+        }
         function duplicarSalvo(q, btn) {
+          var inv = quoteInvalid(q);
+          if (inv) { say($("listMsg"), inv, true); return; }
           openQuote(q, true);
           api("save_quote", { id: Q.id, quote: snapshot() }, btn, "Cópia salva e aberta.", $("saveMsg")).then(function (ok) { if (ok) { fillForm(); showTab("novo"); } else say($("listMsg"), $("saveMsg").textContent, true); });
         }
@@ -2962,7 +2988,7 @@
       .auth-card h2 { margin: 0 0 4px; font-size: 26px; }
       .auth-sub { margin: 0 0 18px; color: #555; font-size: 14px; line-height: 1.45; }
       .auth-tabs { display: flex; background: #eee; border-radius: 999px; padding: 4px; margin-bottom: 16px; }
-      .auth-tabs button { flex: 1; border: 0; background: transparent; padding: 10px; border-radius: 999px;
+      .auth-tabs button { flex: 1; border: 0; background: transparent; padding: 10px; border-radius: 999px; min-height: 44px;
         font: inherit; font-weight: 600; cursor: pointer; color: #555; }
       .auth-tabs button[aria-selected="true"] { background: #1d1d1f; color: #fff; }
       .auth-field { display: block; margin-bottom: 12px; font-size: 14px; font-weight: 600; }
@@ -2985,7 +3011,7 @@
       .auth-remember { display: flex; align-items: center; gap: 10px; margin: 4px 0 14px;
         font-size: 14px; font-weight: 600; cursor: pointer; }
       .auth-remember input { width: 20px; height: 20px; }
-      .auth-link { display: block; margin: 12px auto 0; border: 0; background: none; color: #0a64d8;
+      .auth-link { display: block; margin: 12px auto 0; border: 0; background: none; color: #0a64d8; min-height: 44px; padding: 10px 14px;
         font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; text-decoration: underline; }
       .auth-recover { margin-top: 16px; border-top: 1px solid #e3e3e3; padding-top: 16px; }
       .auth-recover h3 { margin: 0 0 6px; font-size: 17px; }
@@ -3144,7 +3170,7 @@
           <p>Esta é uma versão de teste, só para você conhecer o aplicativo: ela funciona por
           24 horas corridas a partir do primeiro acesso neste aparelho e depois fica bloqueada.
           Orçamentos feitos nesta versão não passam para o aplicativo definitivo. O acesso de
-          verdade — 30 dias grátis, depois assinatura de R$ 49,90 por mês — é entregue pelo
+          verdade — 30 dias grátis, depois assinatura de R$ 49,90 por 30 dias — é entregue pelo
           responsável pelo aplicativo, pelo link oficial. O acesso a esta versão de teste é
           registrado (data, hora e cidade aproximada obtida pelo endereço IP da conexão), para o
           responsável saber se o teste foi acessado. Não é coletada localização precisa (GPS) nem
@@ -3944,7 +3970,7 @@
           var fim = st.phase === "paid" ? st.paidUntil : st.trialEnd;
           var resta = fim - Date.now();
           var limite = (st.trialEnd - st.start) <= 86400000 ? 7200000 : 7 * 86400000;
-          var showBanner = !!activeEmail && st.allowed && resta > 0 && resta <= limite;
+          var showBanner = !!activeEmail && st.allowed && resta > 0 && resta <= limite && !window.__sealBannerOff;
           if (!showBanner) { if (sealBanner) sealBanner.hidden = true; return; }
           if (!sealBanner) {
             sealBanner = document.createElement("div");
@@ -3961,7 +3987,7 @@
           var txt = document.createElement("div");
           txt.textContent = (st.phase === "paid" ? "Sua assinatura vence " : "Seu período grátis acaba ") + quando +
             " (" + fmtDate(fim) + ")." +
-            (last ? " Último pagamento: R$ 49,90 em " + fmtDate(last.at) + " · comprovante " + last.id + "." : "");
+            (last ? " Último pagamento: R$ 49,90 em " + fmtDate(last.when || last.at) + " · comprovante " + last.id + "." : "");
           sealBanner.appendChild(txt);
           var sub = document.getElementById("paySubscribe");
           if (sub) {
@@ -3976,7 +4002,7 @@
           close.type = "button";
           close.textContent = "Fechar aviso";
           close.style.cssText = "margin-top:8px;margin-left:8px;background:transparent;color:#fff;border:1px solid #fff;border-radius:10px;padding:10px 14px;font-size:1rem";
-          close.addEventListener("click", function () { sealBanner.hidden = true; });
+          close.addEventListener("click", function () { window.__sealBannerOff = true; sealBanner.hidden = true; });
           sealBanner.appendChild(close);
           sealBanner.hidden = false;
         }
